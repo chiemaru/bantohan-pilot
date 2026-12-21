@@ -46,6 +46,7 @@ function initialState(accepted) {
     gate_wait_since: null,
     gate_wait_head: null,
     codex_requested_for: null,
+    codex_backup_for: null,
     fix_requested_for: null,
     reason: null,
     last_run_id: null,

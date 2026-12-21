@@ -69,7 +69,7 @@ async function judgePR(github, repo, cfg, s) {
   const t = await IO.verifyTested(github, repo, prNumber, head, { runId: s.run_id, issue: s.issue });
   if (!t.ok) (t.pending ? pend : fail).push(...t.why);
   // 5・6. Codex
-  const cx = await IO.verifyCodex(github, repo, prNumber, head, cfg);
+  const cx = await IO.verifyCodex(github, repo, prNumber, head, cfg, s.codex_requested_for);
   if (!cx.ok) (cx.pending ? pend : fail).push(...cx.why);
 
   // mainが先に進んだだけで落ちている(PR自身は守るファイルに触れていない)なら、mainを取り込めば直る。
@@ -78,7 +78,7 @@ async function judgePR(github, repo, cfg, s) {
   const onlyBehind = cmp.behind_by > 0 && fail.every((f) => f === BEHIND || f === GH_DIFF || cxFail.includes(f));
   // 落ちた理由が Codex の指摘だけなら、Claude に直させれば進める
   const onlyCodex = fail.length > 0 && !cx.ok && !cx.pending && fail.every((f) => cx.why.includes(f));
-  return { pr, head, mainHead, fail, pend, testRun: t.testRun, codexMissing: Boolean(cx.missing), onlyBehind, onlyCodex };
+  return { pr, head, mainHead, fail, pend, testRun: t.testRun, codexMissing: Boolean(cx.missing), codexLimited: Boolean(cx.limited), onlyBehind, onlyCodex };
 }
 
 async function judge({ github, context, core }) {
@@ -189,6 +189,28 @@ async function judge({ github, context, core }) {
       if (r.done) {
         await IO.dispatch(github, repo, "bantohan-codex-request.yml", { run_id: s.run_id, pr: String(s.pr), head: j.head });
         await IO.notify(cfg, `${s.run_id}: Codex にレビューを頼みました(PR #${s.pr})`);
+      }
+    }
+    // 番頭はんの Codex(無料)が利用枠の上限で断ったら、Shin さんの Codex(Plus)で HEAD ごとに1回だけ頼み直す
+    if (j.codexLimited && !cfg.paused && s.codex_requested_for === j.head && s.codex_backup_for !== j.head) {
+      const r = await IO.updateLock(github, repo, evidence, (st) =>
+        st.stage === "PR_OPEN" && st.run_id === s.run_id && st.pr === s.pr && st.codex_requested_for === j.head && st.codex_backup_for !== j.head && !st.restore_pending
+          ? { next: { ...st, codex_backup_for: j.head }, summary: `bantohan-lock: codex backup ${s.run_id} ${j.head.slice(0, 7)}` }
+          : null,
+      );
+      if (r.done) {
+        try {
+          await IO.dispatch(github, repo, "bantohan-codex-request.yml", { run_id: s.run_id, pr: String(s.pr), head: j.head, backup: "true" });
+        } catch (e) {
+          // 起動できなかったら予約を取り消す(次の判定でやり直せるように)
+          await IO.updateLock(github, repo, evidence, (st) =>
+            st.stage === "PR_OPEN" && st.run_id === s.run_id && st.codex_backup_for === j.head
+              ? { next: { ...st, codex_backup_for: null }, summary: `bantohan-lock: codex backup cancel ${s.run_id} ${j.head.slice(0, 7)}` }
+              : null,
+          );
+          throw e;
+        }
+        await IO.notify(cfg, `${s.run_id}: 番頭はんの Codex(無料)が利用枠の上限なので、Shin さんの Codex(Plus)で頼み直しました(PR #${s.pr})`);
       }
     }
     core.setOutput("merge", "false");
@@ -416,7 +438,7 @@ async function recover({ github, repo, cfg, evidence, lock }) {
   }
 }
 
-// bantohan-codex-request: 記録と照合してから、Codex にレビューを頼むコメントを書く(書くのは Dots のアカウント)
+// bantohan-codex-request: 記録と照合してから、Codex にレビューを頼むコメントを書く(書くのは Dots のアカウント。控えは Shin のアカウント)
 async function codexRequestCheck({ github, context, core }) {
   const repo = context.repo;
   const cfg = IO.cfgFromEnv();
@@ -429,7 +451,9 @@ async function codexRequestCheck({ github, context, core }) {
   const lock = await IO.readLock(github, repo);
   const s = lock.state;
   const pr = (await github.rest.pulls.get({ ...repo, pull_number: prNumber })).data;
-  const ok = s.stage === "PR_OPEN" && s.run_id === runId && s.pr === prNumber && s.codex_requested_for === head && pr.state === "open" && pr.head.sha === head && !cfg.paused;
+  const backup = process.env.BACKUP === "true";
+  const ok =
+    s.stage === "PR_OPEN" && s.run_id === runId && s.pr === prNumber && s.codex_requested_for === head && (!backup || s.codex_backup_for === head) && pr.state === "open" && pr.head.sha === head && !cfg.paused;
   core.setOutput("ok", ok ? "true" : "false");
   if (!ok) core.info("記録と合わないため頼まない");
 }
