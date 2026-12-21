@@ -1,5 +1,7 @@
 # 守るファイル。Claude(claude[bot])のPRは Codex が自動ではレビューしないので、Codex とつないだ Dots のアカウントで
 # 「@codex review」を書いて頼む。起動するのは bantohan-gate(bantohan-control)だけ。書く中身は固定。
+# backup=true(番頭はんの Codex 無料枠が上限で断ったとき、HEAD ごとに1回)は Shin のアカウント(BANTOHAN_CODEX_BACKUP_TOKEN)で書き、
+# Shin の ChatGPT(Plus)の枠でレビューしてもらう。
 name: bantohan-codex-request
 run-name: bantohan-codex-request ${{ inputs.run_id }} PR#${{ inputs.pr }}
 on:
@@ -11,6 +13,9 @@ on:
         required: true
       head:
         required: true
+      backup:
+        required: false
+        default: "false"
 permissions: {}
 concurrency:
   group: bantohan-codex-request
@@ -40,6 +45,7 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ inputs.head }}
+          BACKUP: ${{ inputs.backup }}
         with:
           script: |
             const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/gate.cjs`);
@@ -58,7 +64,7 @@ jobs:
         env:
           PR: ${{ inputs.pr }}
         with:
-          github-token: ${{ secrets.BANTOHAN_DOTS_TOKEN }}
+          github-token: ${{ inputs.backup == 'true' && secrets.BANTOHAN_CODEX_BACKUP_TOKEN || secrets.BANTOHAN_DOTS_TOKEN }}
           script: |
             const n = Number(process.env.PR);
             if (!Number.isInteger(n)) throw new Error("PR番号の書式が違う");
