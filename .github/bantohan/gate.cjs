@@ -69,7 +69,7 @@ async function judgePR(github, repo, cfg, s) {
   const t = await IO.verifyTested(github, repo, prNumber, head, { runId: s.run_id, issue: s.issue });
   if (!t.ok) (t.pending ? pend : fail).push(...t.why);
   // 5・6. Codex
-  const cx = await IO.verifyCodex(github, repo, prNumber, head, cfg);
+  const cx = await IO.verifyCodex(github, repo, prNumber, head, cfg, s.codex_requested_for);
   if (!cx.ok) (cx.pending ? pend : fail).push(...cx.why);
 
   // mainが先に進んだだけで落ちている(PR自身は守るファイルに触れていない)なら、mainを取り込めば直る。

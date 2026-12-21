@@ -45,3 +45,14 @@ test("Codex 以外が書いた「usage limits」は数えない", () => {
   const cs = [cm("chiemaru-bantohan", "@codex review", "2026-12-21T01:00:00Z"), cm("someone", "usage limits", "2026-12-21T01:01:00Z")];
   assert.strictEqual(IO.codexLimited(cs, C), false);
 });
+
+test("上限の判定は今の HEAD に依頼済みのときだけ(HEAD が変わった直後は依頼待ちのまま)", async () => {
+  const comments = [cm("chiemaru-bantohan", "@codex review", "2026-12-21T01:00:00Z"), cm(C, "You have reached your Codex usage limits for code reviews.", "2026-12-21T01:01:00Z")];
+  const github = { paginate: async (fn) => (fn === "reviews" ? [] : comments), rest: { pulls: { listReviews: "reviews" }, issues: { listComments: "comments" } } };
+  const cfg = { codexLogin: C };
+  const now = await IO.verifyCodex(github, { owner: "o", repo: "r" }, 1, "new", cfg, "old");
+  assert.strictEqual(now.missing, true);
+  assert.ok(!now.limited);
+  const req = await IO.verifyCodex(github, { owner: "o", repo: "r" }, 1, "new", cfg, "new");
+  assert.strictEqual(req.limited, true);
+});

@@ -264,7 +264,9 @@ function codexLimited(comments, codexLogin) {
   return Boolean(req && lim && t(lim) >= t(req));
 }
 
-async function verifyCodex(github, repo, prNumber, headSha, cfg) {
+// requestedFor: ロックの codex_requested_for。上限の判定は、今の HEAD に依頼済みのときだけ行う
+// (HEAD が変わった直後に前の HEAD への上限の返事が残っていても、新しい HEAD の依頼を止めないため)
+async function verifyCodex(github, repo, prNumber, headSha, cfg, requestedFor = null) {
   const reviews = await github.paginate(github.rest.pulls.listReviews, { ...repo, pull_number: prNumber, per_page: 100 });
   const codex = reviews.filter((r) => r.user?.login === cfg.codexLogin && r.commit_id === headSha);
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: prNumber, per_page: 100 });
@@ -273,7 +275,7 @@ async function verifyCodex(github, repo, prNumber, headSha, cfg) {
   const last = codex[codex.length - 1];
   const approved = last && (last.state === "APPROVED" || (cfg.codexCleanPattern && new RegExp(cfg.codexCleanPattern).test(last.body ?? "")));
   if (!approved) {
-    if ((!st || st.status !== "completed") && codexLimited(comments, cfg.codexLogin)) {
+    if (requestedFor === headSha && (!st || st.status !== "completed") && codexLimited(comments, cfg.codexLogin)) {
       return { ok: false, pending: true, limited: true, why: ["Codexが利用枠の上限でレビューを断った"] };
     }
     if (!st) return { ok: false, pending: true, missing: true, why: ["HEADに対するCodexのレビューがまだ無い"] };
