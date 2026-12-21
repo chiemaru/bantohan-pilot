@@ -199,7 +199,17 @@ async function judge({ github, context, core }) {
           : null,
       );
       if (r.done) {
-        await IO.dispatch(github, repo, "bantohan-codex-request.yml", { run_id: s.run_id, pr: String(s.pr), head: j.head, backup: "true" });
+        try {
+          await IO.dispatch(github, repo, "bantohan-codex-request.yml", { run_id: s.run_id, pr: String(s.pr), head: j.head, backup: "true" });
+        } catch (e) {
+          // 起動できなかったら予約を取り消す(次の判定でやり直せるように)
+          await IO.updateLock(github, repo, evidence, (st) =>
+            st.stage === "PR_OPEN" && st.run_id === s.run_id && st.codex_backup_for === j.head
+              ? { next: { ...st, codex_backup_for: null }, summary: `bantohan-lock: codex backup cancel ${s.run_id} ${j.head.slice(0, 7)}` }
+              : null,
+          );
+          throw e;
+        }
         await IO.notify(cfg, `${s.run_id}: 番頭はんの Codex(無料)が利用枠の上限なので、Shin さんの Codex(Plus)で頼み直しました(PR #${s.pr})`);
       }
     }
