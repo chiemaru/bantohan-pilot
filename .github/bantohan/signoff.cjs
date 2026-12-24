@@ -47,7 +47,7 @@ async function accept({ github, context, core }) {
   if (s.run_id !== runId) why.push("run ID が違う");
   const forEnv = approvals.filter((a) => (a.environments ?? []).some((e) => e.name === "stg-signoff"));
   if (!(approvals.length === 1 && forEnv.length === 1 && forEnv[0].user?.login === cfg.ownerLogin && forEnv[0].state === "approved")) {
-    why.push("stg-signoff への審査が「Shinの承認1件」ではない");
+    why.push("stg-signoff への審査が「有田さんの承認1件」ではない");
   }
   const { active } = await IO.cfDeployments(cfg);
   if (!R.deploysOnly(active, s.candidate?.version_id)) why.push("STGの稼働中が候補ではない");
@@ -68,9 +68,9 @@ async function accept({ github, context, core }) {
   if (!r.done) throw new Error(`OKの記録に失敗: ${r.why}`);
   const after = (await IO.cfDeployments(cfg)).active;
   if (!R.deploysOnly(after, accepted.version_id)) await IO.notify(cfg, `${runId}: OK直後にSTGの稼働中が accepted と違います`, { urgent: true });
-  await IO.issueComment(github, repo, s.issue, `ShinのOKを記録しました。run を終了します(accepted = \`${accepted.version_id}\`)。`);
+  await IO.issueComment(github, repo, s.issue, `有田さんのOKを記録しました。run を終了します(accepted = \`${accepted.version_id}\`)。`);
   await IO.closeRunIssue(github, repo, s.issue, "accepted");
-  await IO.notify(cfg, `${s.jira}(${runId})はShinのOKで完了しました`);
+  await IO.notify(cfg, `${s.jira}(${runId})は有田さんのOKで完了しました`);
 }
 
 async function settle({ github, context, core }) {
@@ -112,7 +112,7 @@ async function settle({ github, context, core }) {
     );
     if (r.done) {
       await IO.dispatch(github, repo, "bantohan-deploy.yml", { mode: "restore", run_id: s.run_id, target: s.accepted.version_id, reason: "却下" });
-      await IO.issueComment(github, repo, s.issue, "Shinが却下しました。STGを accepted に戻します。");
+      await IO.issueComment(github, repo, s.issue, "有田さんが却下しました。STGを accepted に戻します。");
     }
     return;
   }

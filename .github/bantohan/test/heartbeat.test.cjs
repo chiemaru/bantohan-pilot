@@ -57,7 +57,7 @@ test("報告は異常を先に並べる", () => {
   const now = at("2026-12-13T23:03:00Z");
   const t = H.formatReport([{ name: "A", ok: true, detail: "a" }, { name: "B", ok: false, detail: "b" }, { name: "C", ok: false, urgent: true, detail: "c" }], now);
   const lines = t.split("\n");
-  assert.equal(lines[0], "息してまっか(12/14 08:03): 2件おかしいです");
+  assert.equal(lines[0], "息してまっか？(12/14 08:03): 2件おかしいです");
   assert.match(lines[1], /:warning: B/);
   assert.match(lines[2], /:rotating_light: C/);
   assert.match(lines[3], /:white_check_mark: A/);

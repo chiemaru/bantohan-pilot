@@ -1,4 +1,4 @@
-# 守るファイル。「息してまっか」(bantohan-heartbeat): 番頭はんが頼っている相手が生きているかを1日1回確かめ、Slack に報告する。
+# 守るファイル。「息してまっか？」(bantohan-heartbeat): 番頭はんが頼っている相手が生きているかを1日1回確かめ、Slack に報告する。
 # 読むだけで、ロック・PR・Issue には書かない。GitHub の定期実行は抜けることがあるので、Dots の毎時の
 # /bantohan check(bantohan-command)の後にも起動し、その日(JST 8:00 から)の報告が済んでいなければ確かめる。
 name: bantohan-heartbeat

@@ -210,7 +210,7 @@ async function judge({ github, context, core }) {
           );
           throw e;
         }
-        await IO.notify(cfg, `${s.run_id}: 番頭はんの Codex(無料)が利用枠の上限なので、Shin さんの Codex(Plus)で頼み直しました(PR #${s.pr})`);
+        await IO.notify(cfg, `${s.run_id}: 番頭はんの Codex(無料)が利用枠の上限なので、有田さんの Codex(Plus)で頼み直しました(PR #${s.pr})`);
       }
     }
     core.setOutput("merge", "false");
