@@ -16,7 +16,7 @@ const POINTS = {
   "deploy-start": { what: "bantohan-deploy で、ロックを DEPLOYING にした直後・STG に書き込む前", dos: ["crash", "delay"] },
   "deploy-write": { what: "bantohan-deploy の stg ジョブで、書き込みの代わりに「書き込み失敗」と報告する(fail)", dos: ["fail"] },
   "deploy-record": { what: "bantohan-deploy で、STG に書き込んだ後・deployed を記録する前", dos: ["crash", "delay"] },
-  "settle-approvals": { what: "bantohan-settle で、承認履歴を読んだところ(fake-other-reviewer: 審査した人を Shin 以外にすり替える)", dos: ["fake-other-reviewer"] },
+  "settle-approvals": { what: "bantohan-settle で、承認履歴を読んだところ(fake-other-reviewer: 審査した人を有田さん以外にすり替える)", dos: ["fake-other-reviewer"] },
   "gate-wait": { what: "gate の判定の待ち時間の上限(分)", dos: [] },
 };
 const MAX_DELAY_SEC = 600;

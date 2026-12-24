@@ -49,7 +49,7 @@ AGENTS.md から従うのは上の2つの節の「見ること」と「書式」
 | `STARTED`、`PR_OPEN`、`MERGED`、`DEPLOYING` | 進行中。段階が変わったらコメントで経過を書く |
 | `DEPLOYED` | 進行中のまま。「STG 確認待ち」とコメント |
 | `FREE` で `reason` が `accepted` | 完了。`accepted.approved_by` が shin-arita であることを確かめてから |
-| `FREE` で `reason` が `rejected` | 未着手に戻し、`ai-ready` を外し、「Shin が STG で却下。STG は前の版に戻した。main には変更が残っている」とコメント |
+| `FREE` で `reason` が `rejected` | 未着手に戻し、`ai-ready` を外し、「有田さんが STG で却下。STG は前の版に戻した。main には変更が残っている」とコメント |
 | `FREE` で `reason` が `release` | 未着手に戻し、`ai-ready` を外し、「release で終了」とコメント |
 | `FREE` で `reason` が `auto-release` | 未着手に戻し、`ai-ready` を外し、`bantohan-blocked` を付け、「番頭はんが自動で終了。止まった理由: `release_why`」とコメント |
 | `BLOCKED` | 進行中のまま `bantohan-blocked` を付け、`reason` をコメントする |

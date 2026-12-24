@@ -43,7 +43,7 @@ function plan(s, ownerLogin) {
       if (s.accepted?.approved_by !== ownerLogin) return null;
       return { key, marker, status: "完了", add: [], remove: ["bantohan-blocked"], text: "STG 確認で OK になりました。完了です" };
     case "rejected":
-      return { key, marker, status: "未着手", add: [], remove: ["ai-ready"], text: "Shin が STG で却下。STG は前の版に戻した。main には変更が残っている" };
+      return { key, marker, status: "未着手", add: [], remove: ["ai-ready"], text: "有田さんが STG で却下。STG は前の版に戻した。main には変更が残っている" };
     case "release":
       return { key, marker, status: "未着手", add: [], remove: ["ai-ready"], text: "release で終了" };
     case "auto-release":

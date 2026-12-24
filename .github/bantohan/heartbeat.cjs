@@ -1,4 +1,4 @@
-// bantohan-heartbeat「息してまっか」: 番頭はんが頼っている相手が生きているかを1日1回確かめて Slack に報告する。
+// bantohan-heartbeat「息してまっか？」: 番頭はんが頼っている相手が生きているかを1日1回確かめて Slack に報告する。
 // 守るファイル。読むだけで、ロックにも PR にも Issue にも書かない(書くのは Slack への報告だけ)。
 "use strict";
 
@@ -77,7 +77,7 @@ function collect(needs, labels) {
 function formatReport(items, now) {
   const when = new Date(now + JST).toISOString().replace(/^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2}).*$/, "$1/$2 $3:$4");
   const bad = items.filter((i) => !i.ok);
-  const head = bad.length ? `息してまっか(${when}): ${bad.length}件おかしいです` : `息してまっか(${when}): みな元気です`;
+  const head = bad.length ? `息してまっか？(${when}): ${bad.length}件おかしいです` : `息してまっか？(${when}): みな元気です`;
   const line = (i) => `${i.ok ? ":white_check_mark:" : i.urgent ? ":rotating_light:" : ":warning:"} ${i.name}: ${i.detail}`;
   return [head, ...bad.map(line), ...items.filter((i) => i.ok).map(line)].join("\n");
 }
@@ -260,7 +260,7 @@ async function report({ github, context, core }) {
   if (cfg.paused) items.push({ name: "番頭はん", ok: false, detail: "BANTOHAN_PAUSED が true(停止中)" });
 
   const text = formatReport(items, now);
-  core.summary.addHeading("息してまっか").addCodeBlock(text);
+  core.summary.addHeading("息してまっか？").addCodeBlock(text);
   await core.summary.write();
   console.log(text);
   // Slack: 届けば生きている。届かなければこのジョブを失敗にして、GitHub のメールで気づけるようにする

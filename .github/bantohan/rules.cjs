@@ -263,7 +263,7 @@ function judgeApprovals(approvals, run, cfg) {
   if (forEnv.length > 1) return { kind: "undecidable", why: "審査が2件以上" };
   if (forEnv.length === 1) {
     const a = forEnv[0];
-    if (a.user?.login !== cfg.ownerLogin) return { kind: "undecidable", why: "審査した人がShinではない" };
+    if (a.user?.login !== cfg.ownerLogin) return { kind: "undecidable", why: "審査した人が有田さんではない" };
     if (a.state === "rejected") {
       return run.conclusion === "failure" ? { kind: "rejected" } : { kind: "undecidable", why: "却下なのに実行が失敗していない" };
     }
@@ -370,7 +370,7 @@ function autoReleaseCheck(s, { paused, now, stgIsAccepted, busy, lastRunDoneAt }
   if (s.stage !== "BLOCKED") why.push("BLOCKED ではない");
   if (paused) why.push("BANTOHAN_PAUSED が true");
   if (s.restore_pending) why.push("戻す予定がある");
-  if (isUnknownReason(s.reason)) why.push("成否不明などShinの判断が要る止まり方");
+  if (isUnknownReason(s.reason)) why.push("成否不明など有田さんの判断が要る止まり方");
   if (!s.blocked_seen || s.blocked_seen.key !== blockedKey(s)) why.push("止まった時刻が未記録");
   else if (now - Date.parse(s.blocked_seen.at) < AUTO_RELEASE_WAIT_MS) why.push("止まってから10分たっていない");
   if (busy) why.push("動いている実行がある");

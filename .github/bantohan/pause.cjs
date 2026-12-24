@@ -94,7 +94,7 @@ async function pause({ github, context, core }) {
     core.setFailed(msg);
     return;
   }
-  const msg = `${before ? "もともと停止中です(停止のまま)" : "番頭はんを停止しました"}(${w.text})。新しい開始・マージ・STG反映をしません。再開は \`/bantohan resume\` → Shin さんの承認1回です ${runUrl}`;
+  const msg = `${before ? "もともと停止中です(停止のまま)" : "番頭はんを停止しました"}(${w.text})。新しい開始・マージ・STG反映をしません。再開は \`/bantohan resume\` → 有田さんの承認1回です ${runUrl}`;
   await IO.notify(cfg, msg);
   await core.summary.addRaw(`${msg}\n`).write();
 }
@@ -105,7 +105,7 @@ async function requestResume({ context }) {
   const cfg = IO.cfgFromEnv();
   const w = who();
   const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
-  await IO.notify(cfg, `再開の承認待ちです(依頼 ${w.text})。Shin さんはこのページの「Review deployments」→ protected-merge にチェック →「Approve and deploy」: ${runUrl}`);
+  await IO.notify(cfg, `再開の承認待ちです(依頼 ${w.text})。有田さんはこのページの「Review deployments」→ protected-merge にチェック →「Approve and deploy」: ${runUrl}`);
 }
 
 async function resume({ github, context, core }) {
@@ -148,7 +148,7 @@ async function resume({ github, context, core }) {
     core.setFailed(msg);
     return;
   }
-  const msg = `番頭はんを再開しました(依頼 ${w.text}、Shin さん承認)。 ${runUrl}`;
+  const msg = `番頭はんを再開しました(依頼 ${w.text}、有田さん承認)。 ${runUrl}`;
   await IO.notify(cfg, msg);
   await core.summary.addRaw(`${msg}\n`).write();
 }

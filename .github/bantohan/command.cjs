@@ -82,7 +82,7 @@ async function control({ github, context, core }) {
       return out(core, none);
     }
     await IO.dispatch(github, repo, "bantohan-resume.yml", { by: author, reason: "" });
-    await reply("再開の承認を Shin さんに依頼しました(Slack に承認ページのリンクを出します)。");
+    await reply("再開の承認を有田さんに依頼しました(Slack に承認ページのリンクを出します)。");
     return out(core, none);
   }
 
@@ -209,7 +209,7 @@ async function init({ github, repo, cfg, evidence, reply }) {
     await reply("STGの稼働中の版が1つ(100%)ではないため、初期版を登録できません。");
     return none;
   }
-  const accepted = { version_id: v[0].version_id, deployment_id: active.id, merge_sha: null, note: "初期版(準備でShinが置いたもの)" };
+  const accepted = { version_id: v[0].version_id, deployment_id: active.id, merge_sha: null, note: "初期版(準備で有田さんが置いたもの)" };
   await IO.createLock(github, repo, R.initialState(accepted), evidence);
   await reply(`初期版を accepted として登録しました(バージョンID \`${accepted.version_id}\`)。ロックは FREE です。`);
   return none;
