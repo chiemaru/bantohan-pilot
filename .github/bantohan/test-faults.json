@@ -1,7 +1,6 @@
 {
-  "note": "段階1の残りの実機試験(V-07・V-11・V-34・V-26)。run を指定しているので、この run が終われば何も起こさない。変更は bantohan-protected-merge を通す",
+  "note": "V-26 の後の「OK の後の失敗を、承認を求め直さずにやり直す」経路の実機試験。run を指定しているので、この run が終われば何も起こさない。変更は bantohan-protected-merge を通す",
   "faults": [
-    { "jira": "AIBAGAN-50", "run": "AIBAGAN-50-r1", "at": "probe-merge", "do": "attempt", "test": "V-07・V-11・V-34" },
-    { "jira": "AIBAGAN-50", "run": "AIBAGAN-50-r1", "at": "accept-active", "do": "fake-other-version", "test": "V-26" }
+    { "jira": "AIBAGAN-51", "run": "AIBAGAN-51-r1", "at": "accept-active", "do": "fake-other-version", "test": "V-26 の後のやり直し" }
   ]
 }

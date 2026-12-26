@@ -255,6 +255,16 @@ function validSignoff(state, run, cfg) {
   return why;
 }
 
+// 再実行(run_attempt 2 以降)では承認履歴の API が空を返す(12/26 AIBAGAN-50 の実機で確認)。
+// そのときだけ、/bantohan retry が再実行の前に確かめてロックに控えた OK を使う。同じ実行・同じ候補の控えに限る
+function approvalsWithRecord(approvals, state, run) {
+  const list = approvals ?? [];
+  const ok = state.signoff_run?.ok;
+  if (list.length || !(run.run_attempt > 1) || !ok) return list;
+  if (state.signoff_run.id !== run.id || !ok.version_id || ok.version_id !== state.candidate?.version_id) return list;
+  return [{ environments: [{ name: "stg-signoff" }], state: "approved", user: { login: ok.by } }];
+}
+
 // 承認履歴(GET /actions/runs/{id}/approvals)から stg-signoff の審査を1つに決める
 function judgeApprovals(approvals, run, cfg) {
   const forEnv = (approvals ?? []).filter((a) => (a.environments ?? []).some((e) => e.name === "stg-signoff"));
@@ -428,6 +438,7 @@ module.exports = {
   parseAnnotation,
   classifyWrite,
   validSignoff,
+  approvalsWithRecord,
   judgeApprovals,
   parseCriteria,
   criteriaFromHtml,
