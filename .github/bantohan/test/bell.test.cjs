@@ -157,3 +157,24 @@ test("時計が Slack に送れずにいたら、番頭はんから知らせる�
   assert.match(said[0], /2件/);
   assert.deepEqual(w.did, []);
 });
+
+test("古い10件がどれも書き済みでも、次のページのチケットを拾う", async (t) => {
+  rules(t);
+  withEnv(t, { ...ON, JIRA_BASE_URL: "https://jira.test", BANTOHAN_DOTS_LOGIN: "dots" });
+  const old = IO.readLock;
+  t.after(() => (IO.readLock = old));
+  IO.readLock = async () => ({ state: { stage: "FREE" } });
+  const ready = new Date(Date.now() - 3600e3).toISOString();
+  const pages = { "": { issues: Array.from({ length: 10 }, (_, i) => ({ key: `AIBAGAN-${i + 1}` })), nextPageToken: "p2" }, p2: { issues: [{ key: "AIBAGAN-11" }] } };
+  t.mock.method(globalThis, "fetch", async (u) => {
+    const url = new URL(u);
+    if (url.pathname.endsWith("/search/jql")) return Response.json(pages[url.searchParams.get("nextPageToken") ?? ""]);
+    return Response.json({ fields: {}, changelog: { histories: [{ created: ready, items: [{ field: "labels", fromString: "", toString: "ai-ready" }] }] } });
+  });
+  const f = fake();
+  f.a.github.rest.issues = { listForRepo: async () => ({ data: [{ number: 2 }] }), listComments: {} };
+  const now = new Date().toISOString();
+  f.a.github.paginate = async () => pages[""].issues.flatMap((i) => [1, 2].map(() => ({ user: { login: "dots" }, body: `/bantohan start ${i.key}`, created_at: now })));
+  await B.findStart(f.a);
+  assert.equal(f.out.key, "AIBAGAN-11");
+});

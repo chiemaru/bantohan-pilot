@@ -9,6 +9,7 @@ const { jiraIssue, reviveWorkflows, CONTROL_ISSUE_LABEL } = require("./command.c
 
 const MIN = 60 * 1000;
 const START_TRIES = 2; // 同じ ai-ready に開始の命令を書く回数の上限(Jira 自動化と Dots が書いた分も数える)
+const SEARCH_PAGES = 5; // 始まっていないチケットを探すページ数(1ページ10件)の上限
 const BELLS_PER_HOUR = 6; // 1時間に受ける合図の上限。超えたら無視する(鍵が漏れたおそれ)
 const CLOCK_STALE = 45 * MIN;
 const CLOCK_DEPLOYS = 2; // 24時間に自動で置き直す回数の上限
@@ -77,19 +78,27 @@ async function findStart({ github, context, core }) {
   const project = process.env.BANTOHAN_JIRA_PROJECT || "AIBAGAN";
   if (!/^[A-Z][A-Z0-9]{0,9}$/.test(project)) throw new Error("BANTOHAN_JIRA_PROJECT の形が違う");
   const auth = Buffer.from(`${process.env.JIRA_EMAIL}:${process.env.JIRA_API_TOKEN}`).toString("base64");
-  const q = new URLSearchParams({ jql: `project = ${project} AND status = 未着手 AND labels = ai-ready ORDER BY created ASC`, fields: "summary", maxResults: "10" });
-  const res = await fetch(`${process.env.JIRA_BASE_URL}/rest/api/3/search/jql?${q}`, { headers: { authorization: `Basic ${auth}`, accept: "application/json" } });
-  if (!res.ok) throw new Error(`Jira の検索: HTTP ${res.status}`);
-  const keys = ((await res.json()).issues ?? []).map((i) => i.key);
-  if (!keys.length) return core.info("始まっていないチケットは無い");
-  const tickets = [];
-  for (const key of keys) tickets.push({ key, readyAt: (await jiraIssue(key)).readyAt });
   const ctl = (await github.rest.issues.listForRepo({ ...repo, labels: CONTROL_ISSUE_LABEL, state: "open", per_page: 5 })).data.find((i) => !i.pull_request);
   if (!ctl) throw new Error("制御用Issue(ラベル bantohan-control)が無い");
-  const since = new Date(Math.min(...tickets.map((t) => t.readyAt ?? Date.now()))).toISOString();
-  const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: ctl.number, since, per_page: 100 });
-  const key = pickStart(tickets, comments, cfg.dotsLogin);
-  if (!key) return core.info("どれも開始の命令を書き済み");
+  // 古い順に見る。書き済みのチケットばかりのページなら次のページへ(上限 SEARCH_PAGES)
+  let key = null;
+  let pageToken = null;
+  for (let page = 0; page < SEARCH_PAGES && !key; page++) {
+    const q = new URLSearchParams({ jql: `project = ${project} AND status = 未着手 AND labels = ai-ready ORDER BY created ASC`, fields: "summary", maxResults: "10", ...(pageToken ? { nextPageToken: pageToken } : {}) });
+    const res = await fetch(`${process.env.JIRA_BASE_URL}/rest/api/3/search/jql?${q}`, { headers: { authorization: `Basic ${auth}`, accept: "application/json" } });
+    if (!res.ok) throw new Error(`Jira の検索: HTTP ${res.status}`);
+    const found = await res.json();
+    const tickets = [];
+    for (const i of found.issues ?? []) tickets.push({ key: i.key, readyAt: (await jiraIssue(i.key)).readyAt });
+    if (tickets.length) {
+      const since = new Date(Math.min(...tickets.map((t) => t.readyAt ?? Date.now()))).toISOString();
+      const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: ctl.number, since, per_page: 100 });
+      key = pickStart(tickets, comments, cfg.dotsLogin);
+    }
+    pageToken = found.nextPageToken;
+    if (!pageToken) break;
+  }
+  if (!key) return core.info("開始の命令を書くチケットは無い(無いか、どれも書き済み)");
   core.setOutput("key", key);
   core.setOutput("issue", String(ctl.number));
 }
