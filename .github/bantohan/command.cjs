@@ -272,12 +272,14 @@ async function retry({ github, repo, cfg, c, evidence, reply }) {
         return none;
       }
       const approvals = (await github.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals", { ...repo, run_id: run.id })).data;
-      const j = R.judgeApprovals(approvals, run, cfg);
+      const j = R.judgeApprovals(R.approvalsWithRecord(approvals, s, run), run, cfg);
       if (j.kind === "approved") {
-        // OK後の失敗: 承認は求め直さず、その実行の bantohan-accept だけを再実行する
+        // OK後の失敗: 承認は求め直さず、その実行の bantohan-accept だけを再実行する。
+        // 再実行すると承認履歴が空になるので、いま確かめた OK をロックに控えておく
+        const ok = { by: cfg.ownerLogin, version_id: s.candidate?.version_id };
         const r = await IO.updateLock(github, repo, evidence, (st) =>
-          st.stage === "BLOCKED" && st.run_id === c.runId && st.blocked_from === "DEPLOYED"
-            ? { next: { ...st, stage: "DEPLOYED", blocked_from: null, reason: null, counts: { ...st.counts, signoff_retry: st.counts.signoff_retry + 1 } }, summary: `bantohan-lock: retry accept ${c.runId}` }
+          st.stage === "BLOCKED" && st.run_id === c.runId && st.blocked_from === "DEPLOYED" && st.signoff_run?.id === run.id && st.candidate?.version_id === ok.version_id
+            ? { next: { ...st, stage: "DEPLOYED", blocked_from: null, reason: null, signoff_run: { ...st.signoff_run, ok }, counts: { ...st.counts, signoff_retry: st.counts.signoff_retry + 1 } }, summary: `bantohan-lock: retry accept ${c.runId}` }
             : null,
         );
         if (!r.done) return none;
@@ -450,4 +452,4 @@ async function afterClaude({ github, context, core }) {
   core.setOutput("pr", String(pr.number));
 }
 
-module.exports = { control, beforeClaude, afterClaude, CONTROL_ISSUE_LABEL };
+module.exports = { control, retry, beforeClaude, afterClaude, CONTROL_ISSUE_LABEL };

@@ -40,9 +40,10 @@ async function accept({ github, context, core }) {
   const evidence = IO.evidenceFrom(context);
   const runId = process.env.RUN_ID;
   const run = (await github.rest.actions.getWorkflowRun({ ...repo, run_id: context.runId })).data;
-  const approvals = (await github.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals", { ...repo, run_id: context.runId })).data;
+  const history = (await github.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals", { ...repo, run_id: context.runId })).data;
   const lock = await IO.readLock(github, repo);
   const s = lock.state;
+  const approvals = R.approvalsWithRecord(history, s, run);
   const why = R.validSignoff(s, run, cfg);
   if (s.run_id !== runId) why.push("run ID が違う");
   const forEnv = approvals.filter((a) => (a.environments ?? []).some((e) => e.name === "stg-signoff"));
@@ -95,6 +96,7 @@ async function settle({ github, context, core }) {
   if (invalid.length) return core.info(`有効な承認依頼ではないので何もしない: ${invalid.join(" / ")}`);
   if (run.conclusion === "success") return core.info("成功で終わった実行。bantohan-accept が記録済みのはず");
   let approvals = (await github.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals", { ...repo, run_id: run.id })).data;
+  approvals = R.approvalsWithRecord(approvals, s, run);
   if (F.fake(s.run_id, "settle-approvals")) {
     // 試験用の仕掛け(V-28): 審査した人を Shin 以外にすり替える(審査が無ければ1件作る)
     const someone = { login: "bantohan-fault-someone" };
