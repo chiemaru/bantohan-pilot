@@ -47,7 +47,7 @@ export function renderPage(name, now = new Date(), msg = null) {
 <p id="message">このページは番頭はんの動作確認用です。</p>
 </main>
 <p id="rendered-at">表示日時: ${formatJst(now)}</p>
-<footer id="copyright"><span id="version">v20</span> © 2026 chiemaru</footer>
+<footer id="copyright"><span id="version">v21</span> © 2026 chiemaru</footer>
 </body>
 </html>`;
 }
