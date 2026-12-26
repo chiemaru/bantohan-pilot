@@ -1,10 +1,19 @@
 {
   "v": 1,
-  "stage": "FREE",
+  "stage": "STARTED",
   "blocked_from": null,
-  "run_id": null,
-  "jira": null,
-  "criteria": [],
+  "run_id": "AIBAGAN-51-r1",
+  "jira": "AIBAGAN-51",
+  "criteria": [
+    {
+      "n": 1,
+      "text": "試験ページの著作権表示と同じ行に「v22」と表示される(それより前の版の表示は出ない)"
+    },
+    {
+      "n": 2,
+      "text": "既存の表示はそのまま表示される"
+    }
+  ],
   "issue": null,
   "pr": null,
   "head_sha": null,
@@ -60,7 +69,8 @@
       "AIBAGAN-42": 1,
       "AIBAGAN-45": 2,
       "AIBAGAN-49": 1,
-      "AIBAGAN-50": 1
+      "AIBAGAN-50": 1,
+      "AIBAGAN-51": 1
     }
   },
   "gate_wait_since": null,
@@ -68,14 +78,17 @@
   "codex_requested_for": null,
   "codex_backup_for": null,
   "fix_requested_for": null,
-  "reason": "release",
+  "reason": null,
   "last_run_id": "AIBAGAN-50-r1",
   "evidence": {
-    "workflow": "bantohan-deploy",
-    "run_id": 51885297069,
+    "workflow": "bantohan-command",
+    "run_id": 51886885610,
     "attempt": 1,
-    "job": "confirm",
-    "actor": "bantohan-control[bot]"
+    "job": "control",
+    "actor": "chiemaru-bantohan",
+    "command": "/bantohan start AIBAGAN-51",
+    "comment_id": 8082928267
   },
-  "at": "2026-12-26T02:42:04.643Z"
+  "at": "2026-12-26T02:55:27.737Z",
+  "jira_summary": "【試験】試験ページの版表示を「v22」にする"
 }
