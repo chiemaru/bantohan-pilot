@@ -75,7 +75,7 @@
   },
   "gate_wait_since": "2026-12-26T02:57:20.117Z",
   "gate_wait_head": "813cd50385b373881b70772a65bbf94d3d15e324",
-  "codex_requested_for": null,
+  "codex_requested_for": "813cd50385b373881b70772a65bbf94d3d15e324",
   "codex_backup_for": null,
   "fix_requested_for": null,
   "reason": null,
@@ -87,6 +87,6 @@
     "job": "judge",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T02:57:20.118Z",
+  "at": "2026-12-26T02:57:23.096Z",
   "jira_summary": "【試験】試験ページの版表示を「v22」にする"
 }
