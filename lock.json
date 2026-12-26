@@ -14,7 +14,7 @@
       "text": "既存の表示はそのまま表示される"
     }
   ],
-  "issue": null,
+  "issue": 99,
   "pr": null,
   "head_sha": null,
   "merge_sha": null,
@@ -87,6 +87,6 @@
     "command": "/bantohan start AIBAGAN-49",
     "comment_id": 8080133063
   },
-  "at": "2026-12-26T00:28:31.552Z",
+  "at": "2026-12-26T00:28:34.620Z",
   "jira_summary": "【試験】試験ページの版表示を「v20」にする"
 }
