@@ -41,7 +41,7 @@
     "at": "2026-12-26T00:36:07.163Z"
   },
   "restore_run": {
-    "id": 51871828983,
+    "id": 51871885891,
     "attempt": 1
   },
   "signoff_run": null,
@@ -93,11 +93,11 @@
   "last_run_id": "AIBAGAN-45-r2",
   "evidence": {
     "workflow": "bantohan-deploy",
-    "run_id": 51871828983,
+    "run_id": 51871885891,
     "attempt": 1,
     "job": "start",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T00:36:52.579Z",
+  "at": "2026-12-26T00:37:24.194Z",
   "jira_summary": "【試験】試験ページの版表示を「v20」にする"
 }
