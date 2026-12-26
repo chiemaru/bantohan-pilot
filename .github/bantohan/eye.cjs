@@ -132,7 +132,8 @@ async function dayUsage(api, base, kind, day, pick = () => true) {
   if (all.length >= 1000) throw new Unread("多すぎて読み切れない"); // 絞り込んだ一覧は1,000件までしか返らない
   const list = all.filter(pick);
   const running = list.filter((r) => r.status !== "completed").reduce((s, r) => s + E.limitOf(kind, r), 0);
-  const done = list.filter((r) => r.status === "completed" && r.conclusion !== "skipped").map((r) => r.id);
+  // やり直しが動いている実行は、終わった前の回の分も数える
+  const done = list.filter((r) => (r.status === "completed" ? r.conclusion !== "skipped" : r.run_attempt > 1)).map((r) => r.id);
   let used = 0;
   const next = async () => {
     for (let id = done.pop(); id; id = done.pop()) {
