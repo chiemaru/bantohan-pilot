@@ -20,6 +20,7 @@ concurrency:
   group: bantohan-resume
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   REQUESTED_BY: ${{ inputs.by }}
   REASON: ${{ inputs.reason }}
 jobs:
@@ -31,6 +32,7 @@ jobs:
     environment: notify
     permissions:
       contents: read
+      issues: write # Slack に送れないときの知らせ
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

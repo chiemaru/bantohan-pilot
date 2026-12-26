@@ -21,6 +21,7 @@ concurrency:
   group: bantohan-gate
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
   BANTOHAN_APP_ID: ${{ vars.BANTOHAN_APP_ID }}
   BANTOHAN_APP_LOGIN: ${{ vars.BANTOHAN_APP_LOGIN }}
@@ -173,6 +174,7 @@ jobs:
     environment: control
     permissions:
       contents: read
+      issues: write # Slack に送れないときの知らせ
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

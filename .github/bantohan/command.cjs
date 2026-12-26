@@ -4,6 +4,7 @@
 const R = require("./rules.cjs");
 const IO = require("./io.cjs");
 const F = require("./faults.cjs");
+const Redo = require("./redo.cjs");
 
 const CONTROL_ISSUE_LABEL = "bantohan-control";
 
@@ -39,7 +40,7 @@ async function reviveWorkflows(github, repo, cfg) {
 
 async function control({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const ev = context.payload;
   const where = ev.issue?.pull_request ? "pr" : "issue";
   const author = ev.comment?.user?.login;
@@ -387,7 +388,7 @@ async function release({ github, repo, cfg, c, evidence, reply }) {
 // Claude のジョブの開始直前の確認(先頭を読み直す)
 async function beforeClaude({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const who = context.payload.sender?.login ?? context.actor;
   if (who !== cfg.appLogin) throw new Error(`起動した主体が bantohan-control ではない(${who})`);
   const runId = process.env.RUN_ID;
@@ -415,14 +416,20 @@ async function beforeClaude({ github, context, core }) {
 // Claude のジョブの後: PRを記録する
 async function afterClaude({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const runId = process.env.RUN_ID;
   const mode = process.env.MODE;
   const claudeResult = process.env.CLAUDE_RESULT;
   const evidence = IO.evidenceFrom(context, { claude_result: claudeResult });
   const lock = await IO.readLock(github, repo);
   if (mode === "fix") {
-    if (claudeResult !== "success") await IO.notify(cfg, `${runId} の修正ジョブが ${claudeResult} で終わりました`);
+    if (claudeResult === "success") return;
+    const s = lock.state;
+    if (s.stage === "PR_OPEN" && s.run_id === runId) {
+      const head = (await github.rest.pulls.get({ ...repo, pull_number: s.pr })).data.head.sha;
+      if (await Redo.fix({ github, repo, cfg, evidence, s, head })) return;
+    }
+    await IO.notify(cfg, `${runId} の修正ジョブが ${claudeResult} で終わりました`);
     return;
   }
   const prs = await IO.findRunPRs(github, repo, runId);
@@ -437,6 +444,7 @@ async function afterClaude({ github, context, core }) {
   };
   if (odd.length) return block("run IDを含むが条件に合わないPRがある");
   if (legit.length > 1) return block("正規のPRが2件以上ある");
+  if (!prs.length && lock.state.run_id === runId && (await Redo.implement({ github, repo, cfg, evidence, s: lock.state }))) return;
   if (legit.length === 0) return block(`PRが作られなかった(Claudeのジョブ: ${claudeResult})`);
   const pr = legit[0];
   await F.inject(runId, "pr-record");
@@ -452,4 +460,4 @@ async function afterClaude({ github, context, core }) {
   core.setOutput("pr", String(pr.number));
 }
 
-module.exports = { control, retry, beforeClaude, afterClaude, CONTROL_ISSUE_LABEL };
+module.exports = { control, retry, jiraIssue, reviveWorkflows, beforeClaude, afterClaude, CONTROL_ISSUE_LABEL };

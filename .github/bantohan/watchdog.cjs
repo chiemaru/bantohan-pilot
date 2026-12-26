@@ -1,14 +1,15 @@
-// bantohan-watchdog: 読むだけ。書き込みも起動もしない(復旧は bantohan-gate が行う)。守るファイル。
+// bantohan-watchdog: 読むだけ。書き込みも起動もしない(書くのは Slack と、Slack に送れないときの知らせの Issue だけ。復旧は bantohan-gate が行う)。守るファイル。
 "use strict";
 
 const R = require("./rules.cjs");
 const IO = require("./io.cjs");
+const N = require("./notice.cjs");
 
 const HOUR = 3600 * 1000;
 
 async function watch({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const alerts = [];
   const lock = await IO.readLock(github, repo);
   if (!lock) {
@@ -46,7 +47,9 @@ async function watch({ github, context, core }) {
   // Dots の最後の /bantohan check
   const issues = await github.rest.issues.listForRepo({ ...repo, labels: "bantohan-control", state: "open", per_page: 5 });
   const ctl = issues.data.find((i) => !i.pull_request);
-  if (ctl) {
+  // 外の時計を使っている間は、Dots の停止は時計が1回だけ知らせる
+  if (ctl && cfg.recovery && process.env.BANTOHAN_CLOCK_URL) core.info("Dots の見回りは外の時計が見ている");
+  else if (ctl) {
     const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: ctl.number, since: new Date(Date.now() - 2 * HOUR).toISOString(), per_page: 100 });
     if (!comments.some((c) => c.user?.login === cfg.dotsLogin && c.body.trim() === "/bantohan check")) alerts.push("Dotsの /bantohan check が2時間以上ありません");
   } else {
@@ -54,6 +57,8 @@ async function watch({ github, context, core }) {
   }
   // 異常が無いときの朝の報告は「息してまっか？」(bantohan-heartbeat)にまとめた
   if (alerts.length) await IO.notify(cfg, `見張り役の報告:\n- ${alerts.join("\n- ")}`);
+  // Slack に届かなかった知らせの送り直し。失敗しても見張りの結果は変えない
+  if (cfg.recovery && cfg.slackWebhook) await N.resend({ github, repo }, cfg.slackWebhook).catch((e) => console.log(`知らせの送り直しに失敗: ${e.message}`));
   core.setOutput("alerts", String(alerts.length));
   core.summary.addHeading("番頭はん 見張り役").addList(alerts.length ? alerts : ["異常なし"]);
   await core.summary.write();

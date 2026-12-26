@@ -47,7 +47,10 @@ function initialState(accepted) {
     gate_wait_head: null,
     codex_requested_for: null,
     codex_backup_for: null,
+    codex_retry_for: null,
     fix_requested_for: null,
+    fix_redo_for: null,
+    redo_at: null,
     reason: null,
     last_run_id: null,
     evidence: null,
@@ -389,6 +392,21 @@ function autoReleaseCheck(s, { paused, now, stgIsAccepted, busy, lastRunDoneAt }
   return why;
 }
 
+// Claude のジョブが、自動でやり直してよい落ち方か。job: GitHub API のジョブ1件(無ければ null)。
+// 始める前の確認(CLAUDE_GUARD_STEP)で止まったのは守りなので、やり直さない。取り消し・時間切れ・手順の記録が無いときもやり直さない
+const CLAUDE_GUARD_STEP = "始めてよいか確かめる";
+function claudeCrashed(job) {
+  if (job?.status !== "completed" || job.conclusion !== "failure") return false;
+  const guard = (job.steps ?? []).find((x) => x.name === CLAUDE_GUARD_STEP);
+  return Boolean(guard && ["success", "skipped"].includes(guard.conclusion));
+}
+
+// Codex に頼み直してよいか: 返事が何も無いまま待ち時間を過ぎ、残りの待ちが Codex だけで、この HEAD でまだ頼み直していないとき。
+// Codex が「実行中」と返しているときと、利用枠の上限のときは頼み直さない
+function codexSilent(s, j, paused) {
+  return !paused && !j.fail.length && j.pend.length === 1 && j.codexMissing && s.codex_retry_for !== j.head;
+}
+
 // Jira の変更履歴から、ai-ready が最後に付いた時刻を返す(無ければ null)
 function lastReadyLabelAt(histories) {
   let at = null;
@@ -414,6 +432,9 @@ function staleStart({ status, lastClosedAt, readyAt }) {
 }
 
 module.exports = {
+  CLAUDE_GUARD_STEP,
+  claudeCrashed,
+  codexSilent,
   lastReadyLabelAt,
   staleStart,
   AUTO_RELEASE_WAIT_MS,

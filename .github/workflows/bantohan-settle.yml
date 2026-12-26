@@ -14,6 +14,7 @@ concurrency:
   group: bantohan-settle
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   SIGNOFF_RUN_ID: ${{ inputs.signoff_run_id }}
   BANTOHAN_APP_LOGIN: ${{ vars.BANTOHAN_APP_LOGIN }}
   BANTOHAN_OWNER_LOGIN: ${{ vars.BANTOHAN_OWNER_LOGIN }}

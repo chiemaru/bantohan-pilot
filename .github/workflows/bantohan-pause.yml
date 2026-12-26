@@ -19,6 +19,7 @@ concurrency:
   group: bantohan-pause
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   REQUESTED_BY: ${{ inputs.by }}
   REASON: ${{ inputs.reason }}
 jobs:

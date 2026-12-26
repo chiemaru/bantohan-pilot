@@ -19,6 +19,8 @@ concurrency:
   group: bantohan-claude
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
+  BANTOHAN_APP_ID: ${{ vars.BANTOHAN_APP_ID }}
   MODE: ${{ inputs.mode }}
   RUN_ID: ${{ inputs.run_id }}
   PR: ${{ inputs.pr }}
@@ -45,7 +47,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # 始める直前に、起動した主体とロックの先頭を確かめ、Claude に渡す値をロックの記録から作る
+      # この手順の名前は、落ちた原因の見分け(rules.cjs の CLAUDE_GUARD_STEP)に使う
       - id: lock
+        name: 始めてよいか確かめる
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -139,6 +143,7 @@ jobs:
           permission-contents: write
           permission-issues: write
           permission-pull-requests: read
+          permission-actions: write
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CLAUDE_RESULT: ${{ needs.claude.result }}

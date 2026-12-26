@@ -120,7 +120,7 @@ async function apply(p) {
 
 async function sync({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const plans = [];
   // 直近の履歴にある「終わった実行」(古い順)→ 今のロック、の順に合わせる
   const commits = (await github.rest.repos.listCommits({ ...repo, sha: IO.LOCK_BRANCH, per_page: 30 })).data;

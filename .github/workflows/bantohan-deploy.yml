@@ -24,6 +24,7 @@ concurrency:
   cancel-in-progress: false
   queue: max
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   MODE: ${{ inputs.mode }}
   RUN_ID: ${{ inputs.run_id }}
   TARGET: ${{ inputs.target }}
@@ -57,6 +58,7 @@ jobs:
           client-id: ${{ vars.BANTOHAN_APP_CLIENT_ID }}
           private-key: ${{ secrets.BANTOHAN_APP_PRIVATE_KEY }}
           permission-contents: write
+          permission-issues: write
           permission-actions: read
       - id: s
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -184,6 +186,7 @@ jobs:
           client-id: ${{ vars.BANTOHAN_APP_CLIENT_ID }}
           private-key: ${{ secrets.BANTOHAN_APP_PRIVATE_KEY }}
           permission-contents: write
+          permission-issues: write
           permission-actions: write
       - id: r
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

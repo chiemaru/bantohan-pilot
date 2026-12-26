@@ -5,6 +5,7 @@
 const crypto = require("node:crypto");
 const R = require("./rules.cjs");
 const F = require("./faults.cjs");
+const N = require("./notice.cjs");
 
 const LOCK_BRANCH = "bantohan-lock";
 const LOCK_FILE = "lock.json";
@@ -24,7 +25,13 @@ function cfgFromEnv(env = process.env) {
     cfScript: env.CF_SCRIPT_NAME || "bantohan-pilot-stg",
     cfReadToken: env.CF_READ_TOKEN || "",
     slackWebhook: env.SLACK_WEBHOOK_URL || "",
+    recovery: require("./recovery.cjs").parseMode(env.BANTOHAN_RECOVERY),
   };
+}
+
+// 知らせを出す実行用。Slack に送れないときに Issue で知らせるため、GitHub への書き方も持たせる
+function cfgFor(github, repo) {
+  return { ...cfgFromEnv(), notice: { github, repo } };
 }
 
 // ---------- ロック ----------
@@ -109,9 +116,22 @@ async function notify(cfg, text, { urgent = false } = {}) {
   console.log(`notify: ${body.text}`);
   if (!cfg.slackWebhook) return;
   try {
-    await fetch(cfg.slackWebhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    await N.send(cfg.slackWebhook, body.text, { retry: Boolean(cfg.recovery) });
+    console.log("notify: 届いた");
   } catch (e) {
     console.log(`Slack通知に失敗: ${e.message}`);
+    await noticeByIssue(cfg, { unknown: Boolean(e.unknown), urgent });
+  }
+}
+
+// Slack に送れなかったことを Issue に残す。失敗しても、本体の処理は止めない
+async function noticeByIssue(cfg, { unknown, urgent }, env = process.env) {
+  if (!cfg.recovery || !cfg.notice) return;
+  const url = env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : "";
+  try {
+    await N.post(cfg.notice, cfg.ownerLogin, { from: env.GITHUB_WORKFLOW || "番頭はん", url, unknown, urgent });
+  } catch (e) {
+    console.log(`Issue での知らせにも失敗: ${e.message}`);
   }
 }
 
@@ -366,6 +386,7 @@ function sha256_16(s) {
 module.exports = {
   LOCK_BRANCH,
   cfgFromEnv,
+  cfgFor,
   readLock,
   writeLock,
   createLock,
@@ -373,6 +394,7 @@ module.exports = {
   evidenceFrom,
   thisRun,
   notify,
+  noticeByIssue,
   issueComment,
   closeRunIssue,
   dispatch,

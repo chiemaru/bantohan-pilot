@@ -1,5 +1,8 @@
-# 守るファイル。見張り役。読むだけで、書き込みも起動もしない(通知は Slack Webhook)。
+# 守るファイル。見張り役。watch は読むだけで、書き込みも起動もしない(通知は Slack Webhook、送れないときだけ Issue)。
+# clock は外の時計が動いているかを確かめ、止まっていれば置き直しだけを起動する。
 name: bantohan-watchdog
+# 外の時計が、実行の名前で見回りの種類(check・schedule・bell-<合図の番号>)と停止中かを見分ける
+run-name: "bantohan-watchdog ${{ inputs.reason || github.event_name }}${{ vars.BANTOHAN_PAUSED == 'true' && ' paused' || '' }}"
 on:
   schedule:
     - cron: "17 * * * *"
@@ -13,6 +16,7 @@ concurrency:
   group: bantohan-watchdog
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
   BANTOHAN_APP_ID: ${{ vars.BANTOHAN_APP_ID }}
   BANTOHAN_DOTS_LOGIN: ${{ vars.BANTOHAN_DOTS_LOGIN }}
@@ -28,7 +32,7 @@ jobs:
     environment: notify
     permissions:
       contents: read
-      issues: read
+      issues: write # Slack に送れないときの知らせ
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,8 +43,33 @@ jobs:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CF_READ_TOKEN: ${{ secrets.CF_READ_TOKEN }}
+          BANTOHAN_CLOCK_URL: ${{ vars.BANTOHAN_CLOCK_URL }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         with:
           script: |
             const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/watchdog.cjs`);
             await m.watch({ github, context, core });
+  clock:
+    name: clock
+    if: vars.BANTOHAN_CLOCK_URL != '' && vars.BANTOHAN_RECOVERY != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: notify
+    permissions:
+      contents: read
+      issues: write # Slack に送れないときの知らせ
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/bantohan
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BANTOHAN_CLOCK_URL: ${{ vars.BANTOHAN_CLOCK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        with:
+          script: |
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/bell.cjs`);
+            await m.watchClock({ github, context, core });

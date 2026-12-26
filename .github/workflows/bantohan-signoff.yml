@@ -14,6 +14,7 @@ concurrency:
   group: bantohan-signoff
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   RUN_ID: ${{ inputs.run_id }}
   VERSION_ID: ${{ inputs.version_id }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
@@ -41,6 +42,7 @@ jobs:
           client-id: ${{ vars.BANTOHAN_APP_CLIENT_ID }}
           private-key: ${{ secrets.BANTOHAN_APP_PRIVATE_KEY }}
           permission-contents: write
+          permission-issues: write
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CF_READ_TOKEN: ${{ secrets.CF_READ_TOKEN }}

@@ -38,7 +38,7 @@ async function writeOutcomeOf(github, repo, me) {
 // ---------- デプロイ ----------
 async function deployStart({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   assertDispatcher(context, cfg);
   const { runId, target } = inputs();
   const me = IO.thisRun(context);
@@ -54,7 +54,7 @@ async function deployStart({ github, context, core }) {
 
 async function deployRecord({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const { runId, target } = inputs();
   const me = IO.thisRun(context);
   const evidence = IO.evidenceFrom(context);
@@ -93,7 +93,7 @@ async function deployRecord({ github, context, core }) {
 
 async function deployConfirm({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const { runId } = inputs();
   const me = IO.thisRun(context);
   const evidence = IO.evidenceFrom(context);
@@ -151,7 +151,7 @@ async function deployConfirm({ github, context, core }) {
 // ---------- 戻す ----------
 async function restoreStart({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   assertDispatcher(context, cfg);
   const { runId, target, reason } = inputs();
   const me = IO.thisRun(context);
@@ -181,7 +181,7 @@ async function restoreStart({ github, context, core }) {
 
 async function restoreRecord({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const { runId, reason } = inputs();
   const me = IO.thisRun(context);
   const evidence = IO.evidenceFrom(context);

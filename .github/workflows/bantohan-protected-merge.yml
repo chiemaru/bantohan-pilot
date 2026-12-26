@@ -19,6 +19,7 @@ concurrency:
   group: bantohan-protected-merge
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   BANTOHAN_APP_LOGIN: ${{ vars.BANTOHAN_APP_LOGIN }}
   BANTOHAN_PM_RULESETS: ${{ vars.BANTOHAN_PM_RULESETS }}
   PR_NUMBER: ${{ inputs.pr }}

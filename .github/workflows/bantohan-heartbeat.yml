@@ -9,11 +9,17 @@ on:
     workflows: [bantohan-command]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      reason:
+        description: bell なら、今日の報告が済んでいれば何もしない(外の時計の合図の見回りから起動)
+        required: false
+        default: manual
 permissions: {}
 concurrency:
   group: bantohan-heartbeat
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
   BANTOHAN_APP_ID: ${{ vars.BANTOHAN_APP_ID }}
   BANTOHAN_DOTS_LOGIN: ${{ vars.BANTOHAN_DOTS_LOGIN }}
@@ -152,7 +158,7 @@ jobs:
     environment: notify
     permissions:
       contents: read
-      issues: read
+      issues: write # Slack に送れないときの知らせ
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

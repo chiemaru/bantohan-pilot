@@ -4,6 +4,8 @@
 const R = require("./rules.cjs");
 const IO = require("./io.cjs");
 const F = require("./faults.cjs");
+const Redo = require("./redo.cjs");
+const Rec = require("./recovery.cjs");
 
 // ---------- DEPLOYED に進める条件(正常系と復旧で共通。設計書 R8-02) ----------
 async function provenDeployed(github, repo, cfg, s) {
@@ -83,7 +85,7 @@ async function judgePR(github, repo, cfg, s) {
 
 async function judge({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const evidence = IO.evidenceFrom(context);
   // 中継(bantohan-review-relay)が対象外のコメントで何もしなかったときは判定しない
   if (context.payload.workflow_run && context.payload.workflow_run.conclusion === "skipped") return core.setOutput("merge", "false");
@@ -123,7 +125,13 @@ async function judge({ github, context, core }) {
     waitSince = r.lock?.state?.gate_wait_since ?? new Date().toISOString();
   }
   const waitMin = F.gateWaitMinutes(s.run_id, R.LIMITS.gateWaitMinutes);
-  if (!j.fail.length && j.pend.length && Date.now() - Date.parse(waitSince) > waitMin * 60000) {
+  const waitedOut = !j.fail.length && j.pend.length > 0 && Date.now() - Date.parse(waitSince) > waitMin * 60000;
+  // Codex から何も返事が無いまま時間切れなら、不合格にする前に、HEADごとに1回だけ頼み直して待ち時間を数え直す
+  if (waitedOut && R.codexSilent(s, j, cfg.paused) && !(await Rec.refuse({ github, repo, cfg, runId: s.run_id, stage: "PR_OPEN" })).length) {
+    await askCodexAgain({ github, repo, cfg, evidence, s, head: j.head, waitMin });
+    return core.setOutput("merge", "false");
+  }
+  if (waitedOut) {
     j.fail.push(`待ちが${waitMin}分を超えた(${j.pend.join(" / ")})`);
   }
   // mainより遅れているだけなら、bantohan-control が main をPRのブランチに取り込む(回数に上限あり)
@@ -168,6 +176,10 @@ async function judge({ github, context, core }) {
     }
     core.setOutput("merge", "false");
     return;
+  }
+  // 頼んだ修正が途中で落ち、記録のジョブも動かなかったときの拾い上げ(HEADごとに1回)
+  if (j.onlyCodex && s.fix_requested_for === j.head && !Redo.justRedone(s) && !(await IO.claudeBusy(github, repo, { runId: s.run_id, includeCommand: false }))) {
+    if (await Redo.fix({ github, repo, cfg, evidence, s, head: j.head })) return core.setOutput("merge", "false");
   }
   if (j.fail.length) {
     const changed = await IO.setGate(github, repo, j.head, "failure", j.fail[0]);
@@ -232,10 +244,43 @@ async function judge({ github, context, core }) {
   core.setOutput("main", j.mainHead);
 }
 
+async function askCodexAgain({ github, repo, cfg, evidence, s, head, waitMin }) {
+  const mine = (st) => st.stage === "PR_OPEN" && st.run_id === s.run_id && st.pr === s.pr && !st.restore_pending;
+  // 前の依頼の実行がまだ動いていれば、頼み直さずに待つ
+  const asked = (await IO.listRuns(github, repo, "bantohan-codex-request.yml")).filter((x) => x.display_title === `bantohan-codex-request ${s.run_id} PR#${s.pr}`);
+  if (asked.some((x) => x.status !== "completed")) return;
+  const now = new Date().toISOString();
+  const r = await IO.updateLock(github, repo, evidence, (st) =>
+    mine(st) && st.codex_retry_for !== head
+      ? { next: { ...st, codex_requested_for: head, codex_retry_for: head, gate_wait_since: now, gate_wait_head: head }, summary: `bantohan-lock: codex retry ${s.run_id} ${head.slice(0, 7)}` }
+      : null,
+  );
+  if (!r.done) return;
+  // 無料枠の上限で有田さんの Codex に頼んでいたときは、頼み直しも同じ相手にする
+  const backup = s.codex_backup_for === head ? { backup: "true" } : {};
+  try {
+    await IO.dispatch(github, repo, "bantohan-codex-request.yml", { run_id: s.run_id, pr: String(s.pr), head, ...backup });
+  } catch (e) {
+    // 動いたか分からないときは予約を残す(二重に頼まない)。返事が無ければ、待ち時間の後に不合格になる
+    if (!Rec.surelyNotStarted(e)) {
+      await IO.notify(cfg, `${s.run_id}: Codex に頼み直しましたが、届いたか分かりません(PR #${s.pr})。${waitMin}分待ちます`);
+      return;
+    }
+    // 断られたら予約を取り消す(次の判定でやり直せるように)
+    await IO.updateLock(github, repo, evidence, (st) =>
+      mine(st) && st.codex_retry_for === head
+        ? { next: { ...st, codex_requested_for: s.codex_requested_for, codex_retry_for: null, gate_wait_since: s.gate_wait_since, gate_wait_head: s.gate_wait_head }, summary: `bantohan-lock: codex retry cancel ${s.run_id} ${head.slice(0, 7)}` }
+        : null,
+    );
+    throw e;
+  }
+  await IO.notify(cfg, `${s.run_id}: Codex から${waitMin}分返事がないので、もう一度頼みました(PR #${s.pr}、1回だけ)`);
+}
+
 // ---------- マージ ----------
 async function merge({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const evidence = IO.evidenceFrom(context);
   const runId = process.env.RUN_ID;
   const judgedHead = process.env.HEAD_SHA;
@@ -276,7 +321,7 @@ async function merge({ github, context, core }) {
 const PROBE_REFUSED = /bantohan-gate|required status check|rule violation|protected (ref|branch)/i;
 async function probeMerge({ github, context, core }, who) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const runId = process.env.RUN_ID;
   const prNumber = Number(process.env.PR);
   const head = process.env.HEAD_SHA;
@@ -386,7 +431,7 @@ async function recover({ github, repo, cfg, evidence, lock }) {
 
   if (s.stage === "STARTED") {
     // 命令の実行が STARTED を書いてから Claude を起動するまでの間も「動いている」とみなす
-    if (await IO.claudeBusy(github, repo)) return;
+    if (Redo.justRedone(s) || (await IO.claudeBusy(github, repo))) return;
     const prs = await IO.findRunPRs(github, repo, s.run_id);
     const legit = prs.filter((p) => IO.isLegitPR(p, s.run_id, cfg, repo));
     if (prs.length !== legit.length) return block(github, repo, cfg, evidence, s, "run IDを含むが条件に合わないPRがある");
@@ -400,6 +445,7 @@ async function recover({ github, repo, cfg, evidence, lock }) {
       if (r.done && !cfg.paused) await IO.dispatch(github, repo, "bantohan-gate.yml", { reason: "recovered-pr" });
       return;
     }
+    if (await Redo.implement({ github, repo, cfg, evidence, s })) return;
     return block(github, repo, cfg, evidence, s, "Claudeのジョブが終わったがPRが無い");
   }
 
@@ -478,7 +524,7 @@ async function recover({ github, repo, cfg, evidence, lock }) {
 // bantohan-codex-request: 記録と照合してから、Codex にレビューを頼むコメントを書く(書くのは Dots のアカウント。控えは Shin のアカウント)
 async function codexRequestCheck({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const who = context.payload.sender?.login ?? context.actor;
   if (who !== cfg.appLogin) throw new Error(`起動した主体が bantohan-control ではない(${who})`);
   const runId = process.env.RUN_ID;

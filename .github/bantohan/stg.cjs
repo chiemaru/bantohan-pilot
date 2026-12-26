@@ -8,7 +8,7 @@ const F = require("./faults.cjs");
 
 async function check({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const token = process.env.CLOUDFLARE_API_TOKEN;
   const mode = process.env.MODE;
   const runId = process.env.RUN_ID;

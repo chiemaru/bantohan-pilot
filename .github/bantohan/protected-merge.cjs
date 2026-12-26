@@ -102,7 +102,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const names = rulesetNames();
   const prNumber = Number(process.env.PR_NUMBER);
   const sha = String(process.env.HEAD_SHA || "").trim().toLowerCase();
@@ -222,7 +222,7 @@ async function restore({ github, repo, cfg, core, names, rulesets, pausedBefore,
 // 後始末の段(前の段が途中で落ちた・取り消されたとき)
 async function cleanup({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const pausedBefore = process.env.PAUSED_BEFORE === "true" ? "true" : "false";
   const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
   await restore({ github, repo, cfg, core, names: rulesetNames(), pausedBefore, runUrl, prNumber: Number(process.env.PR_NUMBER) });
