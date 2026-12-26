@@ -154,7 +154,7 @@ jobs:
     environment: notify
     permissions:
       contents: read
-      issues: read
+      issues: write # Slack に送れないときの知らせ
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -73,7 +73,7 @@ function who() {
 
 async function pause({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
   const w = who();
   const before = await getPaused(github, repo);
@@ -100,9 +100,9 @@ async function pause({ github, context, core }) {
 }
 
 // 承認待ちに入る前の知らせ(承認ボタンの場所を伝える)
-async function requestResume({ context }) {
+async function requestResume({ github, context }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const w = who();
   const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
   await IO.notify(cfg, `再開の承認待ちです(依頼 ${w.text})。有田さんはこのページの「Review deployments」→ protected-merge にチェック →「Approve and deploy」: ${runUrl}`);
@@ -110,7 +110,7 @@ async function requestResume({ context }) {
 
 async function resume({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
   const w = who();
   if (!(await getPaused(github, repo))) {

@@ -35,7 +35,7 @@ function clockAction(lastRunAt, deploys, now) {
 
 // Dots の /bantohan check と同じ。停止中は何もしない
 async function patrol({ github, context, core }) {
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   if (cfg.paused) return core.info("停止中(BANTOHAN_PAUSED が true)。何もしない");
   await reviveWorkflows(github, context.repo, cfg);
   await IO.dispatch(github, context.repo, "bantohan-gate.yml", { reason: "bell" });
@@ -45,7 +45,7 @@ async function patrol({ github, context, core }) {
 // 始まっていない ai-ready のチケットを探す。命令の可否は、命令を受ける側(bantohan-command)がもう一度確かめる
 async function findStart({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   if (cfg.paused) return;
   const lock = await IO.readLock(github, repo);
   if (lock?.state.stage !== "FREE") return core.info("ロックが使用中。拾わない");
@@ -72,18 +72,24 @@ async function findStart({ github, context, core }) {
 // ---------- 時計の生存確認(見張り役の実行のたび) ----------
 
 async function watchClock({ github, context, core }) {
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const url = process.env.BANTOHAN_CLOCK_URL;
   if (!url) return core.info("BANTOHAN_CLOCK_URL が無い(時計はまだ置いていない)");
   if (cfg.paused) return core.info("停止中。置き直さない");
   const now = Date.now();
   let lastRunAt = null;
+  let unsent = 0;
   try {
     const res = await fetch(`${url.replace(/\/+$/, "")}/health`, { signal: AbortSignal.timeout(15000) });
-    if (res.ok) lastRunAt = Date.parse((await res.json()).last_run_at) || null;
+    if (res.ok) {
+      const h = await res.json();
+      lastRunAt = Date.parse(h.last_run_at) || null;
+      unsent = Number(h.unsent) || 0;
+    }
   } catch (e) {
     core.info(`時計に届かない: ${e.message}`);
   }
+  if (unsent) await IO.notify(cfg, `外の時計が Slack に送れていません(${unsent}件たまっています)`);
   const deploys = await IO.listRuns(github, context.repo, DEPLOY_FILE, { created: `>=${new Date(now - 24 * 60 * MIN).toISOString()}` });
   const what = clockAction(lastRunAt, deploys, now);
   core.info(`時計: ${what}`);

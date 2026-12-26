@@ -111,10 +111,10 @@ export default {
   async scheduled(_event, env) {
     await tick(env);
   },
-  // 番頭はんが、時計の生存を確かめるための窓口。最後に動いた時刻だけを返す
+  // 番頭はんが、時計の生存を確かめるための窓口。最後に動いた時刻と、Slack に送れずに残っている件数だけを返す
   async fetch(req, env) {
     if (new URL(req.url).pathname !== "/health") return new Response("not found", { status: 404 });
     const s = await env.STATE.get(STATE_KEY, "json");
-    return Response.json({ last_run_at: s?.lastRunAt ? new Date(s.lastRunAt).toISOString() : null });
+    return Response.json({ last_run_at: s?.lastRunAt ? new Date(s.lastRunAt).toISOString() : null, unsent: s?.outbox?.length ?? 0 });
   },
 };

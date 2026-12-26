@@ -1,4 +1,4 @@
-# 守るファイル。見張り役。watch は読むだけで、書き込みも起動もしない(通知は Slack Webhook)。
+# 守るファイル。見張り役。watch は読むだけで、書き込みも起動もしない(通知は Slack Webhook、送れないときだけ Issue)。
 # clock は外の時計が動いているかを確かめ、止まっていれば置き直しだけを起動する。
 name: bantohan-watchdog
 on:
@@ -29,7 +29,7 @@ jobs:
     environment: notify
     permissions:
       contents: read
-      issues: read
+      issues: write # Slack に送れないときの知らせ
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +53,7 @@ jobs:
     environment: notify
     permissions:
       contents: read
+      issues: write # Slack に送れないときの知らせ
       actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

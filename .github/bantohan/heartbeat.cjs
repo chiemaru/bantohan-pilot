@@ -1,8 +1,9 @@
 // bantohan-heartbeat「息してまっか？」: 番頭はんが頼っている相手が生きているかを1日1回確かめて Slack に報告する。
-// 守るファイル。読むだけで、ロックにも PR にも Issue にも書かない(書くのは Slack への報告だけ)。
+// 守るファイル。読むだけで、ロックにも PR にも書かない(書くのは Slack への報告と、Slack に送れないときの知らせの Issue だけ)。
 "use strict";
 
 const IO = require("./io.cjs");
+const N = require("./notice.cjs");
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -183,7 +184,7 @@ async function probeDotsToken({ core }) {
 
 async function report({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const now = Date.now();
   const needs = JSON.parse(process.env.NEEDS_JSON || "{}");
   const items = collect(needs, { control: "App・Jira・Cloudflare", claude: "Claude", dots_token: "Dots用PAT" });
@@ -259,14 +260,28 @@ async function report({ github, context, core }) {
 
   if (cfg.paused) items.push({ name: "番頭はん", ok: false, detail: "BANTOHAN_PAUSED が true(停止中)" });
 
+  // Slack に届かなかった知らせが Issue に残っていれば知らせ、この報告が Slack に届いたら閉じる
+  let notices = [];
+  try {
+    notices = await N.openNotices({ github, repo });
+  } catch (e) {
+    items.push({ name: "Slack", ok: false, detail: `届かなかった知らせがあるか確かめられない: ${e.message}` });
+  }
+  if (notices.length) items.push({ name: "Slack", ok: false, detail: `届かなかった知らせがあります: ${notices.map((n) => n.html_url).join(" ")}` });
+
   const text = formatReport(items, now);
   core.summary.addHeading("息してまっか？").addCodeBlock(text);
   await core.summary.write();
   console.log(text);
   // Slack: 届けば生きている。届かなければこのジョブを失敗にして、GitHub のメールで気づけるようにする
   if (!cfg.slackWebhook) throw new Error("SLACK_WEBHOOK_URL が無い");
-  const res = await fetch(cfg.slackWebhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `[番頭はん] ${text}` }) });
-  if (!res.ok) throw new Error(`Slackに送れない(HTTP ${res.status})`);
+  try {
+    await N.send(cfg.slackWebhook, `[番頭はん] ${text}`);
+  } catch (e) {
+    await N.post(cfg.notice, cfg.ownerLogin, `[番頭はん] ${text}`).catch((e2) => console.log(`Issue での知らせにも失敗: ${e2.message}`));
+    throw new Error(`Slackに送れない(${e.message})`);
+  }
+  await N.close({ github, repo }, notices);
 }
 
 module.exports = { dayStart, parseExpiries, parseGhExpiry, daysLeft, expiryItem, collect, formatReport, due, probeControl, probeDotsToken, report };

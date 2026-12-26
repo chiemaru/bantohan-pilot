@@ -5,6 +5,7 @@
 const crypto = require("node:crypto");
 const R = require("./rules.cjs");
 const F = require("./faults.cjs");
+const N = require("./notice.cjs");
 
 const LOCK_BRANCH = "bantohan-lock";
 const LOCK_FILE = "lock.json";
@@ -25,6 +26,11 @@ function cfgFromEnv(env = process.env) {
     cfReadToken: env.CF_READ_TOKEN || "",
     slackWebhook: env.SLACK_WEBHOOK_URL || "",
   };
+}
+
+// 知らせを出す実行用。Slack に送れないときに Issue で知らせるため、GitHub への書き方も持たせる
+function cfgFor(github, repo) {
+  return { ...cfgFromEnv(), notice: { github, repo } };
 }
 
 // ---------- ロック ----------
@@ -109,9 +115,11 @@ async function notify(cfg, text, { urgent = false } = {}) {
   console.log(`notify: ${body.text}`);
   if (!cfg.slackWebhook) return;
   try {
-    await fetch(cfg.slackWebhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    await N.send(cfg.slackWebhook, body.text);
   } catch (e) {
     console.log(`Slack通知に失敗: ${e.message}`);
+    // 知らせの失敗で、本体の処理は止めない
+    if (cfg.notice) await N.post(cfg.notice, cfg.ownerLogin, body.text, { urgent }).catch((e2) => console.log(`Issue での知らせにも失敗: ${e2.message}`));
   }
 }
 
@@ -366,6 +374,7 @@ function sha256_16(s) {
 module.exports = {
   LOCK_BRANCH,
   cfgFromEnv,
+  cfgFor,
   readLock,
   writeLock,
   createLock,

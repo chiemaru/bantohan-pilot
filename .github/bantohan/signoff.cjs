@@ -12,7 +12,7 @@ function assertDispatcher(context, cfg) {
 
 async function register({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   assertDispatcher(context, cfg);
   const runId = process.env.RUN_ID;
   const versionId = process.env.VERSION_ID;
@@ -36,7 +36,7 @@ async function register({ github, context, core }) {
 
 async function accept({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const evidence = IO.evidenceFrom(context);
   const runId = process.env.RUN_ID;
   const run = (await github.rest.actions.getWorkflowRun({ ...repo, run_id: context.runId })).data;
@@ -80,7 +80,7 @@ async function accept({ github, context, core }) {
 
 async function settle({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const evidence = IO.evidenceFrom(context);
   let runIdNum = context.payload.workflow_run?.id;
   if (context.eventName === "workflow_dispatch") {

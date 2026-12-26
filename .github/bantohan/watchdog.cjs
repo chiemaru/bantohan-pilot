@@ -1,4 +1,4 @@
-// bantohan-watchdog: 読むだけ。書き込みも起動もしない(復旧は bantohan-gate が行う)。守るファイル。
+// bantohan-watchdog: 読むだけ。書き込みも起動もしない(書くのは Slack と、Slack に送れないときの知らせの Issue だけ。復旧は bantohan-gate が行う)。守るファイル。
 "use strict";
 
 const R = require("./rules.cjs");
@@ -8,7 +8,7 @@ const HOUR = 3600 * 1000;
 
 async function watch({ github, context, core }) {
   const repo = context.repo;
-  const cfg = IO.cfgFromEnv();
+  const cfg = IO.cfgFor(github, context.repo);
   const alerts = [];
   const lock = await IO.readLock(github, repo);
   if (!lock) {

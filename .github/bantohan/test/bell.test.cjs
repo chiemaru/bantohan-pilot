@@ -76,3 +76,19 @@ test("合図の受け口: 決まった App の決まった名前の印だけ。�
   assert.match(y, /github\.event\.context == 'bantohan-bell' &&\s+vars\.BANTOHAN_BELL_LOGIN != '' &&\s+github\.event\.sender\.login == vars\.BANTOHAN_BELL_LOGIN/);
   assert.deepEqual([...new Set(y.match(/github\.event\.[a-z_.]+/g))].sort(), ["github.event.context", "github.event.sender.login"]);
 });
+
+test("時計が Slack に送れずにいたら、番頭はんから知らせる。時計は動いているので置き直さない", async (t) => {
+  withEnv(t, { BANTOHAN_CLOCK_URL: "https://clock.test", SLACK_WEBHOOK_URL: "https://hooks.slack.test/x" });
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  const said = [];
+  globalThis.fetch = async (url, o) => {
+    if (o?.method === "POST") said.push(JSON.parse(o.body).text);
+    return { ok: true, status: 200, json: async () => ({ last_run_at: new Date().toISOString(), unsent: 2 }) };
+  };
+  const w = fake();
+  await B.watchClock(w.a);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /2件/);
+  assert.deepEqual(w.did, []);
+});

@@ -141,7 +141,7 @@ test("時計: 動いていれば何も書かず、最後に動いた時刻を返
   assert.equal(calls.filter((c) => c.method === "POST").length, 1); // トークンの受け取りだけ
   const { default: w } = await import("../clock/worker.mjs");
   const env = { STATE: { get: async () => kv.value } };
-  assert.deepEqual(await (await w.fetch(new Request("https://c.test/health"), env)).json(), { last_run_at: new Date(at(20)).toISOString() });
+  assert.deepEqual(await (await w.fetch(new Request("https://c.test/health"), env)).json(), { last_run_at: new Date(at(20)).toISOString(), unsent: 0 });
   assert.equal((await w.fetch(new Request("https://c.test/"), env)).status, 404);
 });
 
