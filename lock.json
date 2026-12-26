@@ -75,17 +75,17 @@
   "gate_wait_since": "2026-12-26T01:20:21.542Z",
   "gate_wait_head": "7da9706b752bd7d3b772c71450c101092cb81afd",
   "codex_requested_for": "7da9706b752bd7d3b772c71450c101092cb81afd",
-  "codex_backup_for": null,
+  "codex_backup_for": "7da9706b752bd7d3b772c71450c101092cb81afd",
   "fix_requested_for": null,
   "reason": null,
   "last_run_id": "AIBAGAN-49-r1",
   "evidence": {
     "workflow": "bantohan-gate",
-    "run_id": 51876663917,
+    "run_id": 51876808272,
     "attempt": 1,
     "job": "judge",
-    "actor": "claude[bot]"
+    "actor": "chatgpt-codex-connector[bot]"
   },
-  "at": "2026-12-26T01:20:24.791Z",
+  "at": "2026-12-26T01:21:52.480Z",
   "jira_summary": "【試験】試験ページの版表示を「v21」にする"
 }
