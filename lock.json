@@ -1,7 +1,7 @@
 {
   "v": 1,
-  "stage": "BLOCKED",
-  "blocked_from": "DEPLOYED",
+  "stage": "DEPLOYED",
+  "blocked_from": null,
   "run_id": "AIBAGAN-50-r1",
   "jira": "AIBAGAN-50",
   "criteria": [
@@ -53,7 +53,7 @@
     "implement_retry": 0,
     "fix": 0,
     "deploy_retry": 0,
-    "signoff_retry": 0,
+    "signoff_retry": 1,
     "update_branch": 0,
     "start_seq": {
       "AIBAGAN-19": 2,
@@ -94,15 +94,17 @@
   "codex_requested_for": "7da9706b752bd7d3b772c71450c101092cb81afd",
   "codex_backup_for": "7da9706b752bd7d3b772c71450c101092cb81afd",
   "fix_requested_for": null,
-  "reason": "OKを確定できない: STGの稼働中が候補ではない",
+  "reason": null,
   "last_run_id": "AIBAGAN-49-r1",
   "evidence": {
-    "workflow": "bantohan-signoff",
-    "run_id": 51877428349,
+    "workflow": "bantohan-command",
+    "run_id": 51882683438,
     "attempt": 1,
-    "job": "bantohan-accept",
-    "actor": "bantohan-control[bot]"
+    "job": "control",
+    "actor": "chiemaru-bantohan",
+    "command": "/bantohan retry AIBAGAN-50-r1 signoff",
+    "comment_id": 8082234233
   },
-  "at": "2026-12-26T02:09:38.004Z",
+  "at": "2026-12-26T02:16:16.044Z",
   "jira_summary": "【試験】試験ページの版表示を「v21」にする"
 }
