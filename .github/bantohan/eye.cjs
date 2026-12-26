@@ -156,6 +156,13 @@ function monthDays(now) {
 // 今月の合計。終わった日の記録が1日でも欠けていれば、確かめられないとする
 async function usage(api, base, kind, days, now) {
   const total = { used: 0, running: 0 };
+  // 先月の実行のうち、今月に入ってからやり直したもの・まだ動いているもの(GitHub でやり直せるのは30日前まで)
+  const start = monthStart(now);
+  for (let t = start - 30 * E.DAY; t < start; t += E.DAY) {
+    const u = await dayUsage(api, base, kind, dayOf(t), (r) => r.status !== "completed" || (r.run_attempt > 1 && Date.parse(r.run_started_at) >= start));
+    total.used += u.used;
+    total.running += u.running;
+  }
   for (const d of monthDays(now)) {
     const known = days.get(d.day);
     if (d.closed && known === undefined) throw new Unread("終わった日の記録が無い");

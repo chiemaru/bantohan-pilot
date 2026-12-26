@@ -354,11 +354,13 @@ test("通し: 別枠が十分でも、共有の予算に収まらない・読め
   const attempt = (id, at, over = {}) => ({ id, status: "completed", conclusion: "success", run_attempt: 2, run_started_at: at, path: "x/new.yml", ...over });
   const rerun = { daily: 0, jobs: today.jobs, month: (kind, day) => (day === "2027-01-05" && kind === "card" ? [...Array.from({ length: 40 }, (_, i) => attempt(i + 1, "2027-01-14T00:00:00Z")), attempt(99, "2027-01-06T01:00:00Z"), attempt(98, "2027-01-14T00:00:00Z", { status: "in_progress", conclusion: null })] : []) };
   const retry = { daily: 0, jobs: today.jobs, month: (kind, day) => (day === "2027-01-15" ? Array.from({ length: 20 }, (_, i) => attempt(i + 1, "2027-01-15T02:00:00Z", { status: "in_progress", conclusion: null })) : []) };
+  const last = { daily: 0, jobs: today.jobs, month: (kind, day) => (day === "2026-12-31" && kind === "card" ? [...Array.from({ length: 40 }, (_, i) => attempt(i + 1, "2027-01-02T00:00:00Z")), attempt(98, "2026-12-31T23:00:00Z"), attempt(99, "2026-12-31T23:50:00Z", { run_attempt: 1, status: "in_progress", conclusion: null })] : []) };
   const queue = { month: (kind, day) => (day === "2027-01-15" ? Array.from({ length: 12 }, () => ({ id: 1, status: "queued", conclusion: null, path: "x/new.yml" })) : []) };
   for (const [over, env, why] of [
     [busy, {}, /使った分 4480分/],
     [today, {}, /使った分 4400分/],
     [retry, {}, /使った分 4400分、実行中の上限 14400分/],
+    [last, {}, /使った分 4400分、実行中の上限 360分/],
     [rerun, {}, /使った分 4510分、実行中の上限 360分/],
     [{ daily: (kind, day) => (kind === "card" && day === "2027-01-03" ? null : 10) }, {}, /今月の消費を確かめられない/],
     [queue, {}, /実行中の上限 8640分/],
