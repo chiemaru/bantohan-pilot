@@ -43,7 +43,12 @@
   },
   "restore_pending": null,
   "restore_run": null,
-  "signoff_run": null,
+  "signoff_run": {
+    "id": 51877428349,
+    "attempt": 1,
+    "active_version": "b6563a08-a0b3-458c-9847-ee3aa23b22d2",
+    "at": "2026-12-26T01:27:12.565Z"
+  },
   "counts": {
     "implement_retry": 0,
     "fix": 0,
@@ -92,12 +97,12 @@
   "reason": null,
   "last_run_id": "AIBAGAN-49-r1",
   "evidence": {
-    "workflow": "bantohan-gate",
-    "run_id": 51877388631,
+    "workflow": "bantohan-signoff",
+    "run_id": 51877428349,
     "attempt": 1,
-    "job": "judge",
+    "job": "register",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T01:26:56.354Z",
+  "at": "2026-12-26T01:27:12.565Z",
   "jira_summary": "【試験】試験ページの版表示を「v21」にする"
 }
