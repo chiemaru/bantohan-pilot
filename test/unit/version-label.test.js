@@ -7,6 +7,6 @@ test("試験ページの著作権表示に版がある", () => {
   assert.match(renderPage(null), /<span id="version">v\d+<\/span> © 2026 chiemaru/);
 });
 
-test("試験ページの版は v21", () => {
-  assert.match(renderPage(null), /<span id="version">v21<\/span> © 2026 chiemaru/);
+test("試験ページの版は v22", () => {
+  assert.match(renderPage(null), /<span id="version">v22<\/span> © 2026 chiemaru/);
 });
