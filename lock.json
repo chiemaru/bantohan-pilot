@@ -1,7 +1,7 @@
 {
   "v": 1,
-  "stage": "DEPLOYED",
-  "blocked_from": null,
+  "stage": "BLOCKED",
+  "blocked_from": "DEPLOYED",
   "run_id": "AIBAGAN-51-r1",
   "jira": "AIBAGAN-51",
   "criteria": [
@@ -95,15 +95,15 @@
   "codex_requested_for": "813cd50385b373881b70772a65bbf94d3d15e324",
   "codex_backup_for": "813cd50385b373881b70772a65bbf94d3d15e324",
   "fix_requested_for": null,
-  "reason": null,
+  "reason": "OKを確定できない: STGの稼働中が候補ではない",
   "last_run_id": "AIBAGAN-50-r1",
   "evidence": {
     "workflow": "bantohan-signoff",
     "run_id": 51887758633,
     "attempt": 1,
-    "job": "register",
+    "job": "bantohan-accept",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T03:03:40.671Z",
+  "at": "2026-12-26T03:07:44.285Z",
   "jira_summary": "【試験】試験ページの版表示を「v22」にする"
 }
