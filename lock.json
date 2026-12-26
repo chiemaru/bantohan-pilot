@@ -40,7 +40,10 @@
     "reason": "途中停止",
     "at": "2026-12-26T00:36:07.163Z"
   },
-  "restore_run": null,
+  "restore_run": {
+    "id": 51871828983,
+    "attempt": 1
+  },
   "signoff_run": null,
   "counts": {
     "implement_retry": 0,
@@ -89,12 +92,12 @@
   "reason": null,
   "last_run_id": "AIBAGAN-45-r2",
   "evidence": {
-    "workflow": "bantohan-gate",
-    "run_id": 51871726000,
+    "workflow": "bantohan-deploy",
+    "run_id": 51871828983,
     "attempt": 1,
-    "job": "judge",
+    "job": "start",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T00:36:07.163Z",
+  "at": "2026-12-26T00:36:52.579Z",
   "jira_summary": "【試験】試験ページの版表示を「v20」にする"
 }
