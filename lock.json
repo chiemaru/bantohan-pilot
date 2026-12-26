@@ -73,7 +73,7 @@
   },
   "gate_wait_since": "2026-12-26T00:30:31.553Z",
   "gate_wait_head": "1467774108d10b76e465c48e8b81bac42e954621",
-  "codex_requested_for": null,
+  "codex_requested_for": "1467774108d10b76e465c48e8b81bac42e954621",
   "codex_backup_for": null,
   "fix_requested_for": null,
   "reason": null,
@@ -85,6 +85,6 @@
     "job": "judge",
     "actor": "claude[bot]"
   },
-  "at": "2026-12-26T00:30:31.553Z",
+  "at": "2026-12-26T00:30:34.481Z",
   "jira_summary": "【試験】試験ページの版表示を「v20」にする"
 }
