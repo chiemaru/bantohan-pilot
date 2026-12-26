@@ -1,0 +1,21 @@
+# 外の時計。守るファイル。REPLACE_ の値は、設計が承認されて App と KV を作った後に入れる(入れるまで反映の処理は動かない)。
+# 秘密の値(BELL_PRIVATE_KEY・SLACK_WEBHOOK_URL)はここに書かず、Cloudflare に登録する。
+name = "bantohan-clock"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[triggers]
+crons = ["7,22,37,52 * * * *"]
+
+[vars]
+REPO = "chiemaru/bantohan-pilot"
+CONTROL_ISSUE = "2"
+DOTS_LOGIN = "chiemaru-bantohan"
+BELL_CLIENT_ID = "REPLACE_CLIENT_ID"
+BELL_INSTALLATION_ID = "REPLACE_INSTALLATION_ID"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "REPLACE_KV_ID"

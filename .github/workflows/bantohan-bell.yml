@@ -1,0 +1,92 @@
+# 守るファイル。外の時計(.github/bantohan/clock)の合図で、Dots の /bantohan check と同じ見回りをする。
+# 合図は、合図専用の App が付ける commit status「bantohan-bell」だけ。変数 BANTOHAN_BELL_LOGIN が空なら何もしない。
+name: bantohan-bell
+on: status
+permissions: {}
+env:
+  BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
+  BANTOHAN_DOTS_LOGIN: ${{ vars.BANTOHAN_DOTS_LOGIN }}
+jobs:
+  # 同時実行の制限はジョブに付ける。ワークフローに付けると、無関係な印の実行が、待っている合図を取り消してしまう
+  patrol:
+    name: patrol
+    if: >-
+      github.event.context == 'bantohan-bell' &&
+      vars.BANTOHAN_BELL_LOGIN != '' &&
+      github.event.sender.login == vars.BANTOHAN_BELL_LOGIN
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: notify
+    concurrency:
+      group: bantohan-bell
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/bantohan
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        with:
+          script: |
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/bell.cjs`);
+            await m.patrol({ github, context, core });
+
+  # Jira 自動化が取りこぼしたチケットを探す(読むだけ)。失敗しても見回りは成功とする
+  find:
+    name: find
+    needs: patrol
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    environment: control
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      key: ${{ steps.f.outputs.key }}
+      issue: ${{ steps.f.outputs.issue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/bantohan
+          persist-credentials: false
+      - id: f
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BANTOHAN_JIRA_PROJECT: ${{ vars.BANTOHAN_JIRA_PROJECT }}
+          JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        with:
+          script: |
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/bell.cjs`);
+            await m.findStart({ github, context, core });
+
+  # 開始の命令を、Jira 自動化と同じ Dots のアカウントで書く。書く形は固定
+  start:
+    name: start
+    needs: find
+    if: needs.find.outputs.key != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    environment: codex-request
+    permissions: {}
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          KEY: ${{ needs.find.outputs.key }}
+          ISSUE: ${{ needs.find.outputs.issue }}
+        with:
+          github-token: ${{ secrets.BANTOHAN_DOTS_TOKEN }}
+          script: |
+            const { KEY, ISSUE } = process.env;
+            if (!/^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,5}$/.test(KEY) || !/^[1-9][0-9]*$/.test(ISSUE)) throw new Error("チケットか Issue の形が違う");
+            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(ISSUE), body: `/bantohan start ${KEY}` });

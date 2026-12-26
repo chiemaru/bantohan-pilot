@@ -1,4 +1,5 @@
-# 守るファイル。見張り役。読むだけで、書き込みも起動もしない(通知は Slack Webhook)。
+# 守るファイル。見張り役。watch は読むだけで、書き込みも起動もしない(通知は Slack Webhook)。
+# clock は外の時計が動いているかを確かめ、止まっていれば置き直しだけを起動する。
 name: bantohan-watchdog
 on:
   schedule:
@@ -44,3 +45,26 @@ jobs:
           script: |
             const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/watchdog.cjs`);
             await m.watch({ github, context, core });
+  clock:
+    name: clock
+    if: vars.BANTOHAN_CLOCK_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: notify
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/bantohan
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BANTOHAN_CLOCK_URL: ${{ vars.BANTOHAN_CLOCK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        with:
+          script: |
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/bell.cjs`);
+            await m.watchClock({ github, context, core });

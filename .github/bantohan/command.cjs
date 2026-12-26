@@ -452,4 +452,4 @@ async function afterClaude({ github, context, core }) {
   core.setOutput("pr", String(pr.number));
 }
 
-module.exports = { control, retry, beforeClaude, afterClaude, CONTROL_ISSUE_LABEL };
+module.exports = { control, retry, jiraIssue, reviveWorkflows, beforeClaude, afterClaude, CONTROL_ISSUE_LABEL };

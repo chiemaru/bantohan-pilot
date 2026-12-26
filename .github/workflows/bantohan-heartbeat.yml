@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "3 23 * * *" # JST 8:03
   workflow_run:
-    workflows: [bantohan-command]
+    workflows: [bantohan-command, bantohan-bell]
     types: [completed]
   workflow_dispatch:
 permissions: {}
@@ -22,6 +22,8 @@ env:
 jobs:
   due:
     name: due
+    # bantohan-bell は、合図ではない印でも(何もせずに)動いて終わる。合図だった実行の後だけ確かめる
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.name != 'bantohan-bell' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
