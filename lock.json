@@ -97,12 +97,16 @@
   "reason": "OKを確定できない: stg-signoff への審査が「有田さんの承認1件」ではない",
   "last_run_id": "AIBAGAN-49-r1",
   "evidence": {
-    "workflow": "bantohan-signoff",
-    "run_id": 51877428349,
-    "attempt": 2,
-    "job": "bantohan-accept",
+    "workflow": "bantohan-gate",
+    "run_id": 51882752892,
+    "attempt": 1,
+    "job": "judge",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T02:16:34.338Z",
-  "jira_summary": "【試験】試験ページの版表示を「v21」にする"
+  "at": "2026-12-26T02:16:55.416Z",
+  "jira_summary": "【試験】試験ページの版表示を「v21」にする",
+  "blocked_seen": {
+    "key": "AIBAGAN-50-r1|DEPLOYED|OKを確定できない: stg-signoff への審査が「有田さんの承認1件」ではない|0|0|1|0",
+    "at": "2026-12-26T02:16:55.416Z"
+  }
 }
