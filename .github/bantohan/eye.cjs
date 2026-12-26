@@ -173,28 +173,25 @@ async function fillDay(api, base, kind, main, days, now) {
   await api.call(`${base}/statuses/${main}`, { method: "POST", body: JSON.stringify({ state: "success", context: E.DAYS, description: `d1 ${d.day} ${u.used}` }) });
 }
 
-async function spent(api, base, kind, marks, now) {
-  const K = E.KINDS[kind];
-  // 起こした後の3時間に動いたものを、全部その復旧から派生した分とみなす(ふつうの処理も混ざるので多めになる)
-  const wakes = marks.filter((m) => m.type === E.WAKE && m.at >= monthStart(now));
-  if (!wakes.length) return [];
-  const since = `created=${encodeURIComponent(`>=${new Date(monthStart(now)).toISOString()}`)}`;
-  const cost = async (r) => E.billed(await api.pages(`${base}/actions/runs/${r.id}/jobs`, (x) => x.jobs));
-  const all = [];
-  for (const file of [K.gate, K.wake, K.claude, E.GUARD, ...K.others]) all.push(...(await runsOf(api, base, file, since)));
+// 起こした後の3時間に動いたものを、ワークフローを問わず全部その復旧から派生した分とみなす(ふつうの処理も混ざるので多めになる)
+async function spent(api, base, marks, now) {
+  const wakes = marks.filter((m) => m.type === E.WAKE && m.at >= monthStart(now)).sort((a, b) => a.at - b.at);
   const counted = new Set();
   const out = [];
-  for (const w of wakes.sort((a, b) => a.at - b.at)) {
-    const mine = all.filter((r) => r.event !== "schedule" && Date.parse(r.created_at) >= w.at - E.MIN && Date.parse(r.created_at) < w.at + E.SETTLE);
-    if (now - w.at < E.SETTLE || mine.some((r) => r.status !== "completed")) {
+  for (const w of wakes) {
+    const at = (t) => new Date(t).toISOString().replace(/\.\d+/, "");
+    const list = now - w.at < E.SETTLE ? null : await api.pages(`${base}/actions/runs?created=${at(w.at - E.MIN)}..${at(w.at + E.SETTLE)}`, (x) => x.workflow_runs);
+    if (list?.length >= 1000) throw new Unread("多すぎて読み切れない");
+    if (!list || list.some((r) => r.event !== "schedule" && r.status !== "completed")) {
       out.push({ minutes: w.minutes, actual: null });
       continue;
     }
     let actual = 0;
-    for (const r of mine) {
-      if (counted.has(r.id)) continue;
+    for (const r of list) {
+      if (r.event === "schedule" || r.conclusion === "skipped" || counted.has(r.id)) continue;
       counted.add(r.id);
-      actual += await cost(r);
+      const m = E.billed(await api.pages(`${base}/actions/runs/${r.id}/jobs?filter=all`, (x) => x.jobs));
+      actual += m;
     }
     out.push({ minutes: w.minutes, actual });
   }
@@ -249,7 +246,7 @@ async function run({ github, context, core, env = process.env, now = Date.now() 
       const cost = [];
       for (const kind of ["design", "card"]) {
         marks[kind] = book[kind].marks;
-        cost.push(...(await spent(api, base[kind], kind, marks[kind], now)));
+        cost.push(...(await spent(api, base[kind], marks[kind], now)));
       }
       // 今日の実行を全部読むので、起こすと決まってから1回だけ読む
       let month;
@@ -341,12 +338,12 @@ async function findTicket({ core, env = process.env, now = Date.now() }) {
   }
 }
 
-// ai-ready が最後に付いた時刻。履歴を全部読めたうえで無ければ、作ったときから付いていたとみなす
+// ai-ready が最後に付いた時刻。履歴を全部読めなければ null。付けた記録が無ければ、作ったときから付いていたとみなす
 function readyAt(changelog, created) {
   const list = changelog?.histories ?? [];
   const has = (s) => String(s ?? "").split(/\s+/).includes("ai-ready");
   const times = list.filter((h) => (h.items ?? []).some((i) => i.field === "labels" && has(i.toString) && !has(i.fromString))).map((h) => Date.parse(h.created));
-  if (!times.length && !(changelog?.total <= list.length)) return null;
+  if (!(changelog?.total <= list.length)) return null;
   const t = times.length ? Math.max(...times) : Date.parse(created);
   return Number.isFinite(t) ? t : null;
 }

@@ -78,7 +78,10 @@ function prStall(kind, f) {
 
   const queued = gates.filter((r) => active(r) && r.status !== "in_progress").map((r) => ms(r.created_at)).sort((a, b) => a - b)[0];
   if (queued && now - queued > QUEUE) return { ...stall("判定が順番待ちのまま", queued + QUEUE, { blocked: true }), key: `${n}:${head}:queue` };
-  if (!st) return stall("判定が一度も動いていない", ms(pr.created_at) + GRACE);
+  if (!st) {
+    const s = stall("判定が一度も動いていない", ms(pr.created_at) + GRACE);
+    return now >= s.due ? s : null;
+  }
 
   const found = [];
   const add = (what, due, more) => found.push(stall(what, due, more));

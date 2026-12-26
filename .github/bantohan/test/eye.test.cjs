@@ -43,6 +43,7 @@ test("出来事の取りこぼし: 15分たっても判定が動いていなけ�
   assert.ok(look("design", codex, { head: H2, pr: { updated_at: ago(20) } }), "新しい版");
   assert.ok(look("card", { phase: "checks", phase_at: ago(38), ci_requested_for: H, ci_requested_at: ago(38) }, { runs: { "test.yml": [run("test", 30, { head_sha: H })] } }), "テストの終わり");
   assert.ok(look("design", null, { pr: { created_at: ago(16) } }), "一度も判定されていない");
+  assert.equal(look("design", null, { pr: { created_at: ago(14) } }), null, "開いたばかり");
 });
 
 test("判定の順番待ち: 20分を過ぎたら止まり。ただし今は起こせない", () => {
@@ -250,7 +251,7 @@ async function world(over = {}, env = {}) {
     if (p.includes("/reviews")) return Response.json([]);
     if (p.includes("/comments")) return Response.json([record("design", { ...codex, phase_at: ago(w.stalled ? 70 : 10), codex_requested_at: ago(w.stalled ? 70 : 10) })]);
     if (p.includes("/jobs")) return Response.json({ jobs: w.jobs ?? [{ conclusion: "success", steps: [{}], started_at: ago(50), completed_at: ago(49.5) }] });
-    if (p.includes("/actions/runs?created=")) return Response.json({ workflow_runs: w.month(kind, p.match(/created=([\d-]+)/)[1]) });
+    if (p.includes("/actions/runs?created=")) return Response.json({ workflow_runs: w.month(kind, p.match(/created=([^&]+)/)[1]) });
     const file = p.match(/workflows\/([^/]+)\/runs/)?.[1];
     if (file) return Response.json({ workflow_runs: w.runs[file] ?? (file === "main-guard.yml" ? [run("main-guard schedule", 100, { event: "schedule" })] : []) });
     throw new Error(`知らない住所 ${p}`);
@@ -311,7 +312,7 @@ test("通し: 起こさない場合", async () => {
 });
 
 test("通し: 読めないとき・App の範囲が違うときは起こさず、記録には決まった文だけ", async () => {
-  for (const over of [{ failPath: /installation/ }, { failPath: /comments/ }, { failPath: /\/statuses/ }, { failPath: /jobs/, statuses: { design: [{ creator: { login: LOGIN }, context: E.WAKE, created_at: ago(240), description: E.describe(36, ["前の止まり"]) }], card: [] }, runs: { "design-gate.yml": [run("design-gate PR#1", 235)] } }, { repos: ["bantohan-design"] }, { repos: ["bantohan-design", "a", "b"] }]) {
+  for (const over of [{ failPath: /installation/ }, { failPath: /comments/ }, { failPath: /\/statuses/ }, { failPath: /jobs/, statuses: { design: [{ creator: { login: LOGIN }, context: E.WAKE, created_at: ago(240), description: E.describe(36, ["前の止まり"]) }], card: [] }, month: (kind, range) => (range.includes("..") ? [{ id: 1, status: "completed", conclusion: "success" }] : []) }, { repos: ["bantohan-design"] }, { repos: ["bantohan-design", "a", "b"] }]) {
     const w = await world(over);
     assert.deepEqual(w.posted.filter(([, c]) => c === E.WAKE), []);
     assert.equal(w.failed, true);
@@ -379,6 +380,15 @@ test("通し: 終わった日の消費を、1回に1日分だけ記録する。�
   assert.equal(E.parseDay({ ...s, context: E.WAKE }, LOGIN), null);
 });
 
+test("通し: 起こした後の3時間の消費は、どのワークフローの分も数える", async () => {
+  const old = { creator: { login: LOGIN }, context: E.WAKE, created_at: ago(600), description: E.describe(36, ["前の止まり"]) };
+  const after = (path) => ({ id: path.length, status: "completed", conclusion: "success", event: "workflow_dispatch", path, created_at: ago(590) });
+  const month = (kind, range) => (range.includes("..") && kind === "card" ? [after("x/bantohan-check.yml"), after("x/new-one.yml"), { ...after("x/schedule-run.yml"), event: "schedule" }] : []);
+  const w = await world({ daily: 0, month, statuses: { design: [], card: [old] }, jobs: [{ conclusion: "success", steps: [{}], started_at: ago(590), completed_at: ago(485) }] });
+  assert.deepEqual(w.posted, [["design", E.NOTE]]);
+  assert.match(w.slack[0], /使った分と予約 210分/); // 105分ずつ2つ。定期実行は入れない
+});
+
 test("通し: チケットは、元に戻せない印だけで扱う", async () => {
   const w = await world({ noPr: true }, { TICKET_ID: "0123456789abcdef", TICKET_LATE: "false" });
   assert.deepEqual(w.posted, [["card", E.WAKE]]);
@@ -407,6 +417,8 @@ test("Jira: 15分以上のチケットだけを、キーを出さずに渡す", 
   assert.equal(o.late, "false");
   assert.equal((await go(106)).late, "true");
   assert.deepEqual(await go(16, 500), { failed: true });
+  const added = { created: ago(500), items: [{ field: "labels", fromString: "", toString: "ai-ready" }] };
+  assert.equal(Eye.readyAt({ total: 101, histories: [added] }, ago(10)), null, "読めていない履歴に、付け直しがあるかもしれない");
   assert.equal(Eye.readyAt({ total: 101, histories: [] }, ago(10)), null);
 });
 
