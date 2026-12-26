@@ -1,7 +1,7 @@
 {
   "v": 1,
-  "stage": "DEPLOYING",
-  "blocked_from": null,
+  "stage": "BLOCKED",
+  "blocked_from": "DEPLOYING",
   "run_id": "AIBAGAN-49-r1",
   "jira": "AIBAGAN-49",
   "criteria": [
@@ -36,14 +36,8 @@
     "deployment_id": "18a723c9-e9a1-4e33-a218-70402705abef",
     "at": "2026-12-26T00:35:20.168Z"
   },
-  "restore_pending": {
-    "reason": "途中停止",
-    "at": "2026-12-26T00:36:07.163Z"
-  },
-  "restore_run": {
-    "id": 51871885891,
-    "attempt": 1
-  },
+  "restore_pending": null,
+  "restore_run": null,
   "signoff_run": null,
   "counts": {
     "implement_retry": 0,
@@ -89,15 +83,15 @@
   "codex_requested_for": "1467774108d10b76e465c48e8b81bac42e954621",
   "codex_backup_for": null,
   "fix_requested_for": null,
-  "reason": null,
+  "reason": "戻した(途中停止)",
   "last_run_id": "AIBAGAN-45-r2",
   "evidence": {
     "workflow": "bantohan-deploy",
     "run_id": 51871885891,
     "attempt": 1,
-    "job": "start",
+    "job": "confirm",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T00:37:24.194Z",
+  "at": "2026-12-26T00:38:47.498Z",
   "jira_summary": "【試験】試験ページの版表示を「v20」にする"
 }
