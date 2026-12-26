@@ -127,9 +127,10 @@ async function replyOf(api, base, K, marks, runs) {
 
 // 1日分の消費と、実行中の上限。実行は1日に数百件あり、1か月分をまとめて読むと GitHub の回数の上限を超えるので、
 // 終わった日の合計は非公開側に記録して、次からは読み直さない
-async function dayUsage(api, base, kind, day) {
-  const list = await api.pages(`${base}/actions/runs?created=${day}`, (x) => x.workflow_runs);
-  if (list.length >= 1000) throw new Unread("多すぎて読み切れない"); // 絞り込んだ一覧は1,000件までしか返らない
+async function dayUsage(api, base, kind, day, pick = () => true) {
+  const all = await api.pages(`${base}/actions/runs?created=${day}`, (x) => x.workflow_runs);
+  if (all.length >= 1000) throw new Unread("多すぎて読み切れない"); // 絞り込んだ一覧は1,000件までしか返らない
+  const list = all.filter(pick);
   const running = list.filter((r) => r.status !== "completed").reduce((s, r) => s + E.limitOf(kind, r), 0);
   const done = list.filter((r) => r.status === "completed" && r.conclusion !== "skipped").map((r) => r.id);
   let used = 0;
@@ -157,8 +158,10 @@ async function usage(api, base, kind, days, now) {
   for (const d of monthDays(now)) {
     const known = days.get(d.day);
     if (d.closed && known === undefined) throw new Unread("終わった日の記録が無い");
-    const u = d.closed ? { used: known, running: 0 } : await dayUsage(api, base, kind, d.day);
-    total.used += u.used;
+    // やり直した実行は、最初に動いた日の一覧に出る。記録できるようになった後のやり直しは、記録に足す(二重に数えることはあっても、漏らさない)
+    const again = (r) => r.run_attempt > 1 && Date.parse(r.run_started_at) >= Date.parse(d.day) + E.DAY + E.SETTLE;
+    const u = await dayUsage(api, base, kind, d.day, d.closed ? again : undefined);
+    total.used += u.used + (d.closed ? known : 0);
     total.running += u.running;
   }
   return total;
