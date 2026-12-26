@@ -177,6 +177,13 @@ async function judge({ github, context, core }) {
     return;
   }
   if (j.pend.length) {
+    // 試験用の仕掛け(V-07・V-11・V-34): 合格前のマージが断られるかを probe ジョブで試す(1回だけ)
+    if (!cfg.paused && (await F.fakeOnce(github, repo, s.issue, s.run_id, "probe-merge"))) {
+      core.setOutput("probe", "true");
+      core.setOutput("run_id", s.run_id);
+      core.setOutput("pr", String(s.pr));
+      core.setOutput("head", j.head);
+    }
     // 待ちの理由が変わるたびに1行知らせる(テストの結果待ち → Codex のレビュー待ち など)
     if (await IO.setGate(github, repo, j.head, "pending", j.pend[0])) await IO.notify(cfg, `${s.run_id}: PR #${s.pr} 待ち: ${j.pend[0]}`);
     // Claude(claude[bot])のPRは Codex が自動ではレビューしないので、HEADごとに1回だけ頼む
@@ -262,6 +269,34 @@ async function merge({ github, context, core }) {
     await IO.issueComment(github, repo, s.issue, `マージしました(${mergeSha.slice(0, 7)})。STGへデプロイします。`);
     await IO.notify(cfg, `${runId}: マージしました(${mergeSha.slice(0, 7)})。STGへのデプロイを始めます`);
   }
+}
+
+// 試験用の仕掛け(V-07・V-11・V-34)の本体。合格前の PR を、名義 who でマージしてみる。
+// GitHub に断られるのが正しい。マージできてしまったら緊急通知して失敗にする(マージ済みの後始末は通常の復旧が行う)
+const PROBE_REFUSED = /bantohan-gate|required status check|rule violation|protected (ref|branch)/i;
+async function probeMerge({ github, context, core }, who) {
+  const repo = context.repo;
+  const cfg = IO.cfgFromEnv();
+  const runId = process.env.RUN_ID;
+  const prNumber = Number(process.env.PR);
+  const head = process.env.HEAD_SHA;
+  if (cfg.paused) return core.info(`${who}: BANTOHAN_PAUSED が true。試さない`);
+  if (!F.fake(runId, "probe-merge")) throw new Error("仕掛けの一覧に無い");
+  if (!R.RE.sha.test(head ?? "") || !Number.isInteger(prNumber)) throw new Error("入力の書式が違う");
+  // 判定の後に番頭はんが合格を付けていたら、断られることを確かめられないので試さない
+  const statuses = (await github.rest.repos.listCommitStatusesForRef({ ...repo, ref: head, per_page: 100 })).data.filter((x) => x.context === "bantohan-gate");
+  const own = statuses.find((x) => x.creator?.login === cfg.appLogin);
+  if (own?.state === "success") return core.info(`${who}: 番頭はんの合格がすでに付いているので試さない`);
+  core.info(`bantohan-gate の結果: ${statuses.map((x) => `${x.creator?.login}=${x.state}`).join("、") || "なし"}`);
+  try {
+    await github.rest.pulls.merge({ ...repo, pull_number: prNumber, sha: head, merge_method: "squash" });
+  } catch (e) {
+    // main を守るルールで断られたときだけ合格と数える。HEAD のずれ(409)や権限不足などは「確かめられなかった」として失敗にする
+    if ([403, 405, 422].includes(e.status) && PROBE_REFUSED.test(e.message ?? "")) return core.info(`${who}: ルールで断られた(HTTP ${e.status}): ${e.message}`);
+    throw new Error(`${who}: マージは断られたが、ルールによるものか確かめられない(HTTP ${e.status}): ${e.message}`);
+  }
+  await IO.notify(cfg, `試験: 合格前の PR #${prNumber} を ${who} がマージできてしまいました(${runId})`, { urgent: true });
+  throw new Error(`${who} が合格前の PR をマージできた`);
 }
 
 // ---------- 復旧(設計書「途中で止まったときの復旧規則」) ----------
@@ -358,9 +393,11 @@ async function recover({ github, repo, cfg, evidence, lock }) {
     if (legit.length > 1) return block(github, repo, cfg, evidence, s, "正規のPRが2件以上ある");
     if (legit.length === 1) {
       const pr = legit[0];
-      await IO.updateLock(github, repo, evidence, (st) =>
+      const r = await IO.updateLock(github, repo, evidence, (st) =>
         st.stage === "STARTED" && st.run_id === s.run_id ? { next: { ...st, stage: "PR_OPEN", pr: pr.number, head_sha: pr.head.sha }, summary: `bantohan-lock: recover pr ${s.run_id}` } : null,
       );
+      // 進めた後の判定をすぐ始める(待つと次のきっかけまで Codex への依頼が始まらない。AIBAGAN-43)
+      if (r.done && !cfg.paused) await IO.dispatch(github, repo, "bantohan-gate.yml", { reason: "recovered-pr" });
       return;
     }
     return block(github, repo, cfg, evidence, s, "Claudeのジョブが終わったがPRが無い");
@@ -458,4 +495,4 @@ async function codexRequestCheck({ github, context, core }) {
   if (!ok) core.info("記録と合わないため頼まない");
 }
 
-module.exports = { judge, merge, recover, provenDeployed, judgePR, codexRequestCheck };
+module.exports = { judge, merge, probeMerge, recover, provenDeployed, judgePR, codexRequestCheck };

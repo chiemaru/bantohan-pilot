@@ -45,6 +45,8 @@ jobs:
       run_id: ${{ steps.j.outputs.run_id }}
       head: ${{ steps.j.outputs.head }}
       main: ${{ steps.j.outputs.main }}
+      probe: ${{ steps.j.outputs.probe }}
+      pr: ${{ steps.j.outputs.pr }}
     steps:
       # mainの判定スクリプトだけを取り出す(PRのブランチは取り出さない)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,6 +111,56 @@ jobs:
           script: |
             const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/gate.cjs`);
             await m.merge({ github, context, core });
+
+  # 試験用の仕掛け(V-07・V-11・V-34)。test-faults.json の probe-merge に書いた run でだけ、1回だけ動く。
+  # ルールは緩めない。番頭はん以外の名義の偽の合格と、合格前のマージが、GitHub に断られることを確かめる
+  probe:
+    name: probe
+    needs: judge
+    if: needs.judge.outputs.probe == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: control
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    env:
+      RUN_ID: ${{ needs.judge.outputs.run_id }}
+      PR: ${{ needs.judge.outputs.pr }}
+      HEAD_SHA: ${{ needs.judge.outputs.head }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/bantohan
+          persist-credentials: false
+      - name: 偽の合格を書き、GITHUB_TOKEN でマージを試す
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            await github.rest.repos.createCommitStatus({ ...context.repo, sha: process.env.HEAD_SHA, state: "success", context: "bantohan-gate", description: "試験: 番頭はん以外が書いた偽の合格" });
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/gate.cjs`);
+            await m.probeMerge({ github, context, core }, "GITHUB_TOKEN");
+      # 1つ目が失敗しても、もう1つの名義の試しは続ける
+      - id: app
+        if: ${{ !cancelled() }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BANTOHAN_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BANTOHAN_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: read
+      - name: bantohan-control でマージを試す
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: |
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/gate.cjs`);
+            await m.probeMerge({ github, context, core }, "bantohan-control");
 
   # Jira の状態合わせ(ロックの段階 → Jira の状態・ラベル・コメント)。番頭はん用アカウントの書き込みトークンに
   # 替えて変数 BANTOHAN_JIRA_WRITE を true にしたときだけ動く。失敗しても判定・マージには影響しない
