@@ -258,6 +258,18 @@ async function report({ github, context, core }) {
     items.push({ name: "mainのルール", ok: false, detail: `確かめられない: ${e.message}` });
   }
 
+  // 見る役: 使っているときだけ。最後の成功が3時間より古ければ知らせる
+  if (process.env.BANTOHAN_EYE) {
+    try {
+      const r = await github.rest.actions.listWorkflowRuns({ ...repo, workflow_id: "bantohan-eye.yml", status: "success", per_page: 1 });
+      const last = r.data.workflow_runs[0];
+      const ok = Boolean(last) && now - Date.parse(last.updated_at) <= 3 * HOUR;
+      items.push({ name: "見る役", ok, detail: ok ? "3時間以内に成功" : "3時間以上、成功していません" });
+    } catch (e) {
+      items.push({ name: "見る役", ok: false, detail: `確かめられない: ${e.message}` });
+    }
+  }
+
   if (cfg.paused) items.push({ name: "番頭はん", ok: false, detail: "BANTOHAN_PAUSED が true(停止中)" });
 
   // Slack に届かなかった知らせが Issue に残っていれば知らせる(送り直しと、閉じるのは見張り役)
