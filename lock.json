@@ -41,7 +41,10 @@
     "deployment_id": "3be8c7a8-2026-4e21-b809-cab8c8efe306",
     "at": "2026-12-26T01:25:36.440Z"
   },
-  "restore_pending": null,
+  "restore_pending": {
+    "reason": "release",
+    "at": "2026-12-26T02:40:00.968Z"
+  },
   "restore_run": null,
   "signoff_run": {
     "id": 51877428349,
@@ -97,13 +100,15 @@
   "reason": "OKを確定できない: stg-signoff への審査が「有田さんの承認1件」ではない",
   "last_run_id": "AIBAGAN-49-r1",
   "evidence": {
-    "workflow": "bantohan-gate",
-    "run_id": 51882752892,
+    "workflow": "bantohan-command",
+    "run_id": 51885258762,
     "attempt": 1,
-    "job": "judge",
-    "actor": "bantohan-control[bot]"
+    "job": "control",
+    "actor": "shin-arita",
+    "command": "/bantohan release AIBAGAN-50-r1",
+    "comment_id": 8082658586
   },
-  "at": "2026-12-26T02:16:55.416Z",
+  "at": "2026-12-26T02:40:00.968Z",
   "jira_summary": "【試験】試験ページの版表示を「v21」にする",
   "blocked_seen": {
     "key": "AIBAGAN-50-r1|DEPLOYED|OKを確定できない: stg-signoff への審査が「有田さんの承認1件」ではない|0|0|1|0",
