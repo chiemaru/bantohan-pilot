@@ -1,7 +1,7 @@
 {
   "v": 1,
-  "stage": "BLOCKED",
-  "blocked_from": "DEPLOYED",
+  "stage": "DEPLOYED",
+  "blocked_from": null,
   "run_id": "AIBAGAN-51-r1",
   "jira": "AIBAGAN-51",
   "criteria": [
@@ -47,13 +47,17 @@
     "id": 51887758633,
     "attempt": 1,
     "active_version": "777fa4bc-cba7-4760-b990-cd083952eaaa",
-    "at": "2026-12-26T03:03:40.671Z"
+    "at": "2026-12-26T03:03:40.671Z",
+    "ok": {
+      "by": "shin-arita",
+      "version_id": "777fa4bc-cba7-4760-b990-cd083952eaaa"
+    }
   },
   "counts": {
     "implement_retry": 0,
     "fix": 0,
     "deploy_retry": 0,
-    "signoff_retry": 0,
+    "signoff_retry": 1,
     "update_branch": 0,
     "start_seq": {
       "AIBAGAN-19": 2,
@@ -95,15 +99,17 @@
   "codex_requested_for": "813cd50385b373881b70772a65bbf94d3d15e324",
   "codex_backup_for": "813cd50385b373881b70772a65bbf94d3d15e324",
   "fix_requested_for": null,
-  "reason": "OKを確定できない: STGの稼働中が候補ではない",
+  "reason": null,
   "last_run_id": "AIBAGAN-50-r1",
   "evidence": {
-    "workflow": "bantohan-signoff",
-    "run_id": 51887758633,
+    "workflow": "bantohan-command",
+    "run_id": 51888368433,
     "attempt": 1,
-    "job": "bantohan-accept",
-    "actor": "bantohan-control[bot]"
+    "job": "control",
+    "actor": "chiemaru-bantohan",
+    "command": "/bantohan retry AIBAGAN-51-r1 signoff",
+    "comment_id": 8083169304
   },
-  "at": "2026-12-26T03:07:44.285Z",
+  "at": "2026-12-26T03:09:18.939Z",
   "jira_summary": "【試験】試験ページの版表示を「v22」にする"
 }
