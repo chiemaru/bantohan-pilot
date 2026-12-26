@@ -14,6 +14,7 @@ concurrency:
   group: bantohan-signoff
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   RUN_ID: ${{ inputs.run_id }}
   VERSION_ID: ${{ inputs.version_id }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}

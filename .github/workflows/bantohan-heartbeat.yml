@@ -14,6 +14,7 @@ concurrency:
   group: bantohan-heartbeat
   cancel-in-progress: false
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
   BANTOHAN_APP_ID: ${{ vars.BANTOHAN_APP_ID }}
   BANTOHAN_DOTS_LOGIN: ${{ vars.BANTOHAN_DOTS_LOGIN }}

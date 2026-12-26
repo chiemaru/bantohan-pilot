@@ -260,7 +260,7 @@ async function report({ github, context, core }) {
 
   if (cfg.paused) items.push({ name: "番頭はん", ok: false, detail: "BANTOHAN_PAUSED が true(停止中)" });
 
-  // Slack に届かなかった知らせが Issue に残っていれば知らせ、この報告が Slack に届いたら閉じる
+  // Slack に届かなかった知らせが Issue に残っていれば知らせる(送り直しと、閉じるのは見張り役)
   let notices = [];
   try {
     notices = await N.openNotices({ github, repo });
@@ -276,12 +276,11 @@ async function report({ github, context, core }) {
   // Slack: 届けば生きている。届かなければこのジョブを失敗にして、GitHub のメールで気づけるようにする
   if (!cfg.slackWebhook) throw new Error("SLACK_WEBHOOK_URL が無い");
   try {
-    await N.send(cfg.slackWebhook, `[番頭はん] ${text}`);
+    await N.send(cfg.slackWebhook, `[番頭はん] ${text}`, { retry: Boolean(cfg.recovery) });
   } catch (e) {
-    await N.post(cfg.notice, cfg.ownerLogin, `[番頭はん] ${text}`).catch((e2) => console.log(`Issue での知らせにも失敗: ${e2.message}`));
+    await IO.noticeByIssue(cfg, { unknown: Boolean(e.unknown), urgent: false });
     throw new Error(`Slackに送れない(${e.message})`);
   }
-  await N.close({ github, repo }, notices);
 }
 
 module.exports = { dayStart, parseExpiries, parseGhExpiry, daysLeft, expiryItem, collect, formatReport, due, probeControl, probeDotsToken, report };

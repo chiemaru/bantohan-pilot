@@ -9,6 +9,7 @@ const G = require("../gate.cjs");
 const Redo = require("../redo.cjs");
 const F = require("../faults.cjs");
 const IO = require("../io.cjs");
+const Rec = require("../recovery.cjs");
 const R = require("../rules.cjs");
 
 const repo = { owner: "o", repo: "r" };
@@ -32,7 +33,10 @@ function world(mode, over = {}, opt = {}) {
     did: [],
     said: [],
     writes: 0,
-    dispatchFails: false,
+    dispatchFails: 0, // HTTP の状態。0 なら成功
+    branch: false,
+    rules: [],
+    requests: [],
     busy: false,
     ...opt,
   };
@@ -51,21 +55,22 @@ function world(mode, over = {}, opt = {}) {
     }
     return { done: false };
   });
-  patch(IO, "listRuns", async () => [
+  patch(IO, "verifyRules", async () => w.rules);
+  patch(IO, "listRuns", async (_g, _r, file) => file === "bantohan-codex-request.yml" ? w.requests : [
     { id: 1, run_attempt: 1, display_title: `bantohan-claude ${mode} ${RUN}` },
     { id: 2, run_attempt: 1, display_title: `bantohan-claude ${mode} ${RUN}0` }, // 名前が似た別の run
   ]);
   patch(IO, "runJobs", async (_g, _r, id) => (id === 1 ? [w.job] : [job("success", "success")]));
-  patch(IO, "dispatch", async (_g, _r, file, inputs) => { if (w.dispatchFails) throw new Error("HTTP 500"); w.did.push({ file, ...inputs }); });
+  patch(IO, "dispatch", async (_g, _r, file, inputs) => { if (w.dispatchFails) throw Object.assign(new Error(`HTTP ${w.dispatchFails}`), { status: w.dispatchFails }); w.did.push({ file, ...inputs }); });
   patch(IO, "findRunPRs", async () => w.prs);
   patch(IO, "claudeBusy", async () => w.busy);
   patch(IO, "notify", async (_c, t) => w.said.push(t));
   patch(IO, "issueComment", async () => {});
   patch(IO, "setGate", async () => true);
   patch(F, "fakeOnce", async () => null);
-  w.github = { rest: { pulls: { get: async () => ({ data: { number: 5, state: "open", merged: false, head: { sha: w.head } } }) } } };
-  Object.assign(process.env, { RUN_ID: RUN, MODE: mode, CLAUDE_RESULT: "failure", BANTOHAN_PAUSED: "false" });
-  w.cfg = { paused: false, appLogin: "bantohan-control[bot]" };
+  w.github = { rest: { pulls: { get: async () => ({ data: { number: 5, state: "open", merged: false, head: { sha: w.head } } }) }, git: { getRef: async () => { if (!w.branch) throw Object.assign(new Error("none"), { status: 404 }); return {}; } } } };
+  Object.assign(process.env, { RUN_ID: RUN, MODE: mode, CLAUDE_RESULT: "failure", BANTOHAN_PAUSED: "false", BANTOHAN_RECOVERY: "on" });
+  w.cfg = { paused: false, recovery: "on", appLogin: "bantohan-control[bot]" };
   w.after = () => C.afterClaude({ github: w.github, context: { repo, runId: 1 }, core: { setOutput() {}, info() {} } });
   w.recover = () => G.recover({ github: w.github, repo, cfg: w.cfg, evidence: {}, lock: { state: structuredClone(w.state) } });
   return w;
@@ -159,7 +164,7 @@ test("BLOCKED・戻す予定あり・他の run は、どこからも動かさ�
 });
 
 test("起動できなければ回数を戻して止まる(人のやり直しを使い切らない)", async () => {
-  const w = world("implement", {}, { dispatchFails: true });
+  const w = world("implement", {}, { dispatchFails: 422 });
   await w.after();
   assert.equal(w.state.stage, "BLOCKED");
   assert.equal(w.state.counts.implement_retry, 0);
@@ -244,10 +249,78 @@ test("Codex: 実行中の返事・停止中には頼み直さない。起動で�
   await paused.judge();
   assert.equal(paused.did.length, 0);
   const down = gateWorld();
-  down.dispatchFails = true;
-  await assert.rejects(down.judge(), /500/);
+  down.dispatchFails = 422;
+  await assert.rejects(down.judge(), /422/);
   assert.equal(down.state.codex_retry_for, null);
-  down.dispatchFails = false;
+  down.dispatchFails = 0;
   await down.judge();
   assert.equal(down.did.length, 1);
+});
+
+// ---------- 共通の関門 ----------
+
+test("無効・試験の対象外・main のルールの食い違い・push 済みでは、やり直さず止まる", async () => {
+  const cases = {
+    "無効": (w) => { process.env.BANTOHAN_RECOVERY = ""; },
+    "読めない値": (w) => { process.env.BANTOHAN_RECOVERY = "true"; },
+    "別の run の試験中": (w) => { process.env.BANTOHAN_RECOVERY = "AIBAGAN-91-r1"; },
+    "main のルールが違う": (w) => { w.rules = ["削除の禁止が無い"]; },
+    "PR の前に push 済み": (w) => { w.branch = true; },
+  };
+  for (const [name, set] of Object.entries(cases)) {
+    const w = world("implement");
+    set(w);
+    await w.after();
+    assert.equal(w.did.length, 0, name);
+    assert.equal(w.state.stage, "BLOCKED", name);
+    assert.equal(w.state.counts.implement_retry, 0, name);
+  }
+});
+
+test("試験: 変数に書いた run だけやり直す", async () => {
+  const w = world("implement");
+  process.env.BANTOHAN_RECOVERY = RUN;
+  await w.after();
+  assert.equal(w.did.length, 1);
+});
+
+test("起動できたか分からないときは、回数を戻さず止まる", async () => {
+  const w = world("implement", {}, { dispatchFails: 502 });
+  await w.after();
+  assert.equal(w.state.stage, "BLOCKED");
+  assert.equal(w.state.counts.implement_retry, 1);
+  const g = gateWorld();
+  g.dispatchFails = 502;
+  await g.judge();
+  assert.equal(g.state.codex_retry_for, HEAD);
+  assert.match(g.said.at(-1), /届いたか分かりません/);
+  g.dispatchFails = 0;
+  await g.judge();
+  assert.equal(g.did.length, 0, "二重に頼まない");
+});
+
+test("Codex: 前の依頼の実行がまだ動いていれば頼み直さない。無効なら今までどおり不合格", async () => {
+  const w = gateWorld();
+  w.requests = [{ status: "queued", display_title: `bantohan-codex-request ${RUN} PR#5` }];
+  await w.judge();
+  assert.equal(w.did.length, 0);
+  const off = gateWorld();
+  process.env.BANTOHAN_RECOVERY = "";
+  await off.judge();
+  assert.equal(off.did.length, 0);
+  assert.equal(off.gates.at(-1), "failure");
+});
+
+test("関門: 読んだ後にロックが変わっていたら通さない。読めないときも通さない", async () => {
+  const w = world("implement");
+  const ask = () => Rec.refuse({ github: w.github, repo, cfg: w.cfg, runId: RUN, stage: "STARTED" });
+  assert.deepEqual(await ask(), []);
+  for (const over of [{ restore_pending: { reason: "x" } }, { stage: "BLOCKED" }, { run_id: "AIBAGAN-91-r1" }]) {
+    const before = w.state;
+    w.state = { ...before, ...over };
+    assert.equal((await ask()).length, 1, JSON.stringify(over));
+    w.state = before;
+  }
+  patch(IO, "verifyRules", async () => { throw new Error("HTTP 503"); });
+  assert.match((await ask())[0], /確かめられない/);
 });

@@ -5,6 +5,7 @@
 
 const IO = require("./io.cjs");
 const R = require("./rules.cjs");
+const Rec = require("./recovery.cjs");
 
 const FILE = "bantohan-claude.yml";
 const LISTED_MS = 3 * 60 * 1000; // 起動の要求から、実行が一覧に出るまでの余裕
@@ -23,16 +24,34 @@ async function crashed(github, repo, mode, runId) {
   return R.claudeCrashed(jobs.find((j) => j.name === "claude"));
 }
 
+// 落ちた実装が、作業ブランチへの push をまだしていないか。確かめられなければ「していない」とは言わない
+async function nothingPushed(github, repo, runId) {
+  try {
+    await github.rest.git.getRef({ ...repo, ref: `heads/bantohan/${runId}` });
+    return false;
+  } catch (e) {
+    if (e.status === 404) return true;
+    console.log(`作業ブランチを確かめられない: ${e.message}`);
+    return false;
+  }
+}
+
 // 回数を先にロックへ書いてから起動する。書けた1つだけが起動するので、二重には動かない。
 // 返り値: true = 起動した、または他の実行が先に進めた(呼び出し側は何もしない)
 async function start({ github, repo, cfg, evidence, s, mode, take, undo }) {
+  const why = await Rec.refuse({ github, repo, cfg, runId: s.run_id, stage: s.stage });
+  if (why.length) {
+    console.log(`Claude をやり直さない: ${why.join(" / ")}`);
+    return false;
+  }
   const r = await IO.updateLock(github, repo, evidence, (st) => (st.run_id === s.run_id && !st.restore_pending ? take(st) : null));
   if (!r.done) return true;
   try {
     await IO.dispatch(github, repo, FILE, { mode, run_id: s.run_id, pr: mode === "fix" ? String(s.pr) : "" });
   } catch (e) {
     console.log(`Claude のやり直しを起動できない: ${e.message}`);
-    await IO.updateLock(github, repo, evidence, (st) => (st.run_id === s.run_id ? undo(st) : null));
+    // 断られたと言い切れるときだけ回数を戻す。動いたか分からないときは戻さず、呼び出し側が止めて知らせる
+    if (Rec.surelyNotStarted(e)) await IO.updateLock(github, repo, evidence, (st) => (st.run_id === s.run_id ? undo(st) : null));
     return false;
   }
   const what = mode === "fix" ? "修正" : "実装";
@@ -44,8 +63,9 @@ async function start({ github, repo, cfg, evidence, s, mode, take, undo }) {
 // 実装のやり直し。PR が無いことは呼び出し側が確かめる。回数は /bantohan retry implement と共通
 async function implement({ github, repo, cfg, evidence, s }) {
   const n = s.counts.implement_retry;
-  if (cfg.paused || s.stage !== "STARTED" || s.restore_pending || n >= R.LIMITS.implementRetry) return false;
+  if (!cfg.recovery || cfg.paused || s.stage !== "STARTED" || s.restore_pending || n >= R.LIMITS.implementRetry) return false;
   if (!(await crashed(github, repo, "implement", s.run_id))) return false;
+  if (!(await nothingPushed(github, repo, s.run_id))) return false;
   return start({
     github, repo, cfg, evidence, s, mode: "implement",
     take: (st) =>
@@ -61,7 +81,7 @@ async function implement({ github, repo, cfg, evidence, s }) {
 
 // 修正のやり直し。HEAD ごとに1回。Claude が push してから落ちたとき(HEAD が変わった)は、新しい HEAD の判定に任せる
 async function fix({ github, repo, cfg, evidence, s, head }) {
-  if (cfg.paused || s.stage !== "PR_OPEN" || s.restore_pending || s.fix_requested_for !== head || s.fix_redo_for === head) return false;
+  if (!cfg.recovery || cfg.paused || s.stage !== "PR_OPEN" || s.restore_pending || s.fix_requested_for !== head || s.fix_redo_for === head) return false;
   if (!(await crashed(github, repo, "fix", s.run_id))) return false;
   return start({
     github, repo, cfg, evidence, s, mode: "fix",

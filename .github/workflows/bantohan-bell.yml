@@ -1,9 +1,13 @@
 # 守るファイル。外の時計(.github/bantohan/clock)の合図で、Dots の /bantohan check と同じ見回りをする。
-# 合図は、合図専用の App が付ける commit status「bantohan-bell」だけ。変数 BANTOHAN_BELL_LOGIN が空なら何もしない。
+# 合図は、合図専用の App が付ける commit status「bantohan-bell」だけ。変数 BANTOHAN_RECOVERY か BANTOHAN_BELL_LOGIN が空なら何もしない。
 name: bantohan-bell
+# 合図の番号(印の番号)を名前に入れ、受けた数を数えられるようにする
+run-name: "bantohan-bell ${{ github.event.context == 'bantohan-bell' && github.event.id || '-' }}"
 on: status
 permissions: {}
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
+  BANTOHAN_APP_ID: ${{ vars.BANTOHAN_APP_ID }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
   BANTOHAN_DOTS_LOGIN: ${{ vars.BANTOHAN_DOTS_LOGIN }}
 jobs:
@@ -11,6 +15,7 @@ jobs:
   patrol:
     name: patrol
     if: >-
+      vars.BANTOHAN_RECOVERY != '' &&
       github.event.context == 'bantohan-bell' &&
       vars.BANTOHAN_BELL_LOGIN != '' &&
       github.event.sender.login == vars.BANTOHAN_BELL_LOGIN
@@ -24,15 +29,20 @@ jobs:
       contents: read
       issues: write # Slack に送れないときの知らせ
       actions: write
+    outputs:
+      go: ${{ steps.p.outputs.go }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           sparse-checkout: .github/bantohan
           persist-credentials: false
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - id: p
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          BELL_ID: ${{ github.event.id }}
+          BELL_SHA: ${{ github.event.sha }}
         with:
           script: |
             const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/bell.cjs`);
@@ -42,6 +52,7 @@ jobs:
   find:
     name: find
     needs: patrol
+    if: needs.patrol.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
@@ -49,6 +60,7 @@ jobs:
     permissions:
       contents: read
       issues: read
+      actions: read
     outputs:
       key: ${{ steps.f.outputs.key }}
       issue: ${{ steps.f.outputs.issue }}

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const B = require("../bell.cjs");
+const IO = require("../io.cjs");
 
 const now = Date.parse("2026-12-26T00:00:00Z");
 const ago = (m) => new Date(now - m * 60000).toISOString();
@@ -31,13 +32,28 @@ test("時計: 45分古ければ置き直す。置き直し中は待ち、1日2�
   assert.equal(B.clockAction(T(300), [dep(60), dep(120)], now), "notify");
 });
 
-function fake() {
+const MAIN = "a".repeat(40);
+function fake(runs = {}) {
   const did = [];
+  const out = {};
   const github = {
     paginate: async () => [],
-    rest: { actions: { listRepoWorkflows: {}, createWorkflowDispatch: async (o) => did.push(o.workflow_id), listWorkflowRuns: async () => ({ data: { workflow_runs: [] } }) } },
+    rest: {
+      repos: { getBranch: async () => ({ data: { commit: { sha: MAIN } } }) },
+      actions: {
+        listRepoWorkflows: {},
+        createWorkflowDispatch: async (o) => did.push([o.workflow_id, o.inputs?.reason]),
+        listWorkflowRuns: async (o) => ({ data: { workflow_runs: runs[o.workflow_id] ?? [] } }),
+      },
+    },
   };
-  return { did, a: { github, context: { repo: { owner: "o", repo: "r" } }, core: { info() {} } } };
+  return { did, out, a: { github, context: { runId: 100, repo: { owner: "o", repo: "r" } }, core: { info() {}, setOutput: (k, v) => (out[k] = v) } } };
+}
+const ON = { BANTOHAN_RECOVERY: "on", BELL_ID: "77", BELL_SHA: MAIN };
+function rules(t, why = []) {
+  const old = IO.verifyRules;
+  IO.verifyRules = async () => why;
+  t.after(() => (IO.verifyRules = old));
 }
 function withEnv(t, vars) {
   for (const [k, v] of Object.entries(vars)) {
@@ -47,44 +63,93 @@ function withEnv(t, vars) {
   }
 }
 
-test("合図で /bantohan check と同じ2つを起こす。停止中は何も起こさない", async (t) => {
+test("合図で /bantohan check と同じ2つを起こし、見回りに合図の番号を付ける", async (t) => {
+  rules(t);
+  withEnv(t, ON);
   const on = fake();
   await B.patrol(on.a);
-  assert.deepEqual(on.did, ["bantohan-gate.yml", "bantohan-watchdog.yml"]);
-  withEnv(t, { BANTOHAN_PAUSED: "true", BANTOHAN_CLOCK_URL: "https://clock.test" });
-  const off = fake();
-  await B.patrol(off.a);
-  await B.findStart(off.a);
-  await B.watchClock(off.a);
-  assert.deepEqual(off.did, []);
+  assert.deepEqual(on.did, [["bantohan-gate.yml", "bell"], ["bantohan-watchdog.yml", "bell-77"]]);
+  assert.equal(on.out.go, "true");
+});
+
+test("停止中・無効・ルールの食い違い・今の main でない合図では、何も起こさない", async (t) => {
+  const cases = { "停止中": { BANTOHAN_PAUSED: "true" }, "無効": { BANTOHAN_RECOVERY: "" }, "古い main": { BELL_SHA: "b".repeat(40) }, "ルール": {} };
+  for (const [name, v] of Object.entries(cases)) {
+    await t.test(name, async (t2) => {
+      rules(t2, name === "ルール" ? ["違う"] : []);
+      withEnv(t2, { ...ON, BANTOHAN_CLOCK_URL: "https://clock.test", ...v });
+      const f = fake();
+      await B.patrol(f.a);
+      if (name !== "古い main") {
+        await B.findStart(f.a);
+        await B.watchClock(f.a);
+      }
+      assert.deepEqual(f.did, []);
+      assert.equal(f.out.go, "false");
+    });
+  }
+});
+
+test("1時間に6回を超えた合図は無視し、7回目に1回だけ知らせる。別の名義の印は数えない", async (t) => {
+  rules(t);
+  withEnv(t, ON);
+  const said = [];
+  const old = IO.notify;
+  IO.notify = async (_c, x) => said.push(x);
+  t.after(() => (IO.notify = old));
+  const bell = (id, o = {}) => ({ id, display_title: `bantohan-bell ${id}`, conclusion: "success", created_at: new Date(Date.now() - 60000).toISOString(), ...o });
+  const n = async (count) => {
+    const runs = [...Array.from({ length: count - 1 }, (_, i) => bell(i + 1)), bell(100, { conclusion: null })];
+    const noise = [bell(50, { conclusion: "skipped" }), bell(51, { display_title: "bantohan-bell -" }), bell(200), bell(52, { created_at: new Date(Date.now() - 2 * 3600e3).toISOString() })];
+    const f = fake({ "bantohan-bell.yml": [...runs, ...noise] });
+    await B.patrol(f.a);
+    return f.did.length;
+  };
+  assert.deepEqual([await n(6), said.length], [2, 0]);
+  assert.deepEqual([await n(7), said.length], [0, 1]);
+  assert.deepEqual([await n(8), said.length], [0, 1]);
+});
+
+test("開始の命令がまだ処理中なら、次の命令を書かない", async (t) => {
+  rules(t);
+  withEnv(t, ON);
+  const old = IO.readLock;
+  t.after(() => (IO.readLock = old));
+  let read = 0;
+  IO.readLock = async () => { read++; return { state: { stage: "FREE" } }; };
+  await B.findStart(fake({ "bantohan-command.yml": [{ status: "in_progress" }] }).a);
+  assert.equal(read, 0);
 });
 
 test("時計に届かなければ置き直しを起こす。住所が未登録なら何もしない", async (t) => {
+  rules(t);
   t.mock.method(globalThis, "fetch", async () => { throw new Error("down"); });
   t.mock.method(console, "log", () => {});
+  withEnv(t, ON);
   const none = fake();
   await B.watchClock(none.a);
   assert.deepEqual(none.did, []);
   withEnv(t, { BANTOHAN_CLOCK_URL: "https://clock.test" });
   const f = fake();
   await B.watchClock(f.a);
-  assert.deepEqual(f.did, ["bantohan-clock-deploy.yml"]);
+  assert.deepEqual(f.did.map((x) => x[0]), ["bantohan-clock-deploy.yml"]);
 });
 
 test("合図の受け口: 決まった App の決まった名前の印だけ。印の説明やリンクは読まない", () => {
   const y = fs.readFileSync(path.join(__dirname, "../../workflows/bantohan-bell.yml"), "utf8");
   assert.match(y, /github\.event\.context == 'bantohan-bell' &&\s+vars\.BANTOHAN_BELL_LOGIN != '' &&\s+github\.event\.sender\.login == vars\.BANTOHAN_BELL_LOGIN/);
-  assert.deepEqual([...new Set(y.match(/github\.event\.[a-z_.]+/g))].sort(), ["github.event.context", "github.event.sender.login"]);
+  assert.deepEqual([...new Set(y.match(/github\.event\.[a-z_.]+/g))].sort(), ["github.event.context", "github.event.id", "github.event.sender.login", "github.event.sha"]);
 });
 
 test("時計が Slack に送れずにいたら、番頭はんから知らせる。時計は動いているので置き直さない", async (t) => {
-  withEnv(t, { BANTOHAN_CLOCK_URL: "https://clock.test", SLACK_WEBHOOK_URL: "https://hooks.slack.test/x" });
+  rules(t);
+  withEnv(t, { ...ON, BANTOHAN_CLOCK_URL: "https://clock.test", SLACK_WEBHOOK_URL: "https://hooks.slack.test/x" });
   const real = globalThis.fetch;
   t.after(() => (globalThis.fetch = real));
   const said = [];
   globalThis.fetch = async (url, o) => {
     if (o?.method === "POST") said.push(JSON.parse(o.body).text);
-    return { ok: true, status: 200, json: async () => ({ last_run_at: new Date().toISOString(), unsent: 2 }) };
+    return { ok: true, status: 200, json: async () => ({ last_ok_at: new Date().toISOString(), unsent: 2 }) };
   };
   const w = fake();
   await B.watchClock(w.a);

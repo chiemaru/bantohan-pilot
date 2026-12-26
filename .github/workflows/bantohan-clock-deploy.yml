@@ -1,5 +1,5 @@
 # 守るファイル。外の時計を main の版で置き直す。起動するのは見張り役(bantohan-watchdog)か有田さん。
-# 今ある STG 用の Cloudflare の鍵を使う。時計の秘密の値は Cloudflare に登録済みのものが残る。
+# 鍵は時計専用の Environment「clock」だけに置く(STG の候補コードを扱う stg とは分ける)。時計の秘密の値は Cloudflare に登録済みのものが残る。
 name: bantohan-clock-deploy
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: stg
+    environment: clock
     permissions:
       contents: read
     steps:
@@ -25,9 +25,15 @@ jobs:
           sparse-checkout: .github/bantohan/clock
           persist-credentials: false
       - env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOCK_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOCK_CF_ACCOUNT_ID }}
+          CLOCK_CLIENT_ID: ${{ vars.CLOCK_CLIENT_ID }}
+          CLOCK_INSTALLATION_ID: ${{ vars.CLOCK_INSTALLATION_ID }}
+          CLOCK_KV_ID: ${{ vars.CLOCK_KV_ID }}
         run: |
           cd .github/bantohan/clock
-          if grep -q '= "REPLACE_' wrangler.toml; then echo "::error::時計の設定がまだ入っていない"; exit 1; fi
+          for k in CLOCK_CLIENT_ID CLOCK_INSTALLATION_ID CLOCK_KV_ID; do
+            [[ "${!k}" =~ ^[A-Za-z0-9]+$ ]] || { echo "::error::変数 $k が無いか、形が違う"; exit 1; }
+            sed -i "s/REPLACE_$k/${!k}/" wrangler.toml
+          done
           npx --yes "wrangler@${WRANGLER_VERSION}" deploy

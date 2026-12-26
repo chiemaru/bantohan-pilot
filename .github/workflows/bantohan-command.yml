@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: false
   queue: max
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
   BANTOHAN_APP_ID: ${{ vars.BANTOHAN_APP_ID }}
   BANTOHAN_APP_LOGIN: ${{ vars.BANTOHAN_APP_LOGIN }}

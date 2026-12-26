@@ -5,6 +5,7 @@ const R = require("./rules.cjs");
 const IO = require("./io.cjs");
 const F = require("./faults.cjs");
 const Redo = require("./redo.cjs");
+const Rec = require("./recovery.cjs");
 
 // ---------- DEPLOYED に進める条件(正常系と復旧で共通。設計書 R8-02) ----------
 async function provenDeployed(github, repo, cfg, s) {
@@ -126,7 +127,7 @@ async function judge({ github, context, core }) {
   const waitMin = F.gateWaitMinutes(s.run_id, R.LIMITS.gateWaitMinutes);
   const waitedOut = !j.fail.length && j.pend.length > 0 && Date.now() - Date.parse(waitSince) > waitMin * 60000;
   // Codex から何も返事が無いまま時間切れなら、不合格にする前に、HEADごとに1回だけ頼み直して待ち時間を数え直す
-  if (waitedOut && R.codexSilent(s, j, cfg.paused)) {
+  if (waitedOut && R.codexSilent(s, j, cfg.paused) && !(await Rec.refuse({ github, repo, cfg, runId: s.run_id, stage: "PR_OPEN" })).length) {
     await askCodexAgain({ github, repo, cfg, evidence, s, head: j.head, waitMin });
     return core.setOutput("merge", "false");
   }
@@ -245,6 +246,9 @@ async function judge({ github, context, core }) {
 
 async function askCodexAgain({ github, repo, cfg, evidence, s, head, waitMin }) {
   const mine = (st) => st.stage === "PR_OPEN" && st.run_id === s.run_id && st.pr === s.pr && !st.restore_pending;
+  // 前の依頼の実行がまだ動いていれば、頼み直さずに待つ
+  const asked = (await IO.listRuns(github, repo, "bantohan-codex-request.yml")).filter((x) => x.display_title === `bantohan-codex-request ${s.run_id} PR#${s.pr}`);
+  if (asked.some((x) => x.status !== "completed")) return;
   const now = new Date().toISOString();
   const r = await IO.updateLock(github, repo, evidence, (st) =>
     mine(st) && st.codex_retry_for !== head
@@ -257,7 +261,12 @@ async function askCodexAgain({ github, repo, cfg, evidence, s, head, waitMin }) 
   try {
     await IO.dispatch(github, repo, "bantohan-codex-request.yml", { run_id: s.run_id, pr: String(s.pr), head, ...backup });
   } catch (e) {
-    // 起動できなかったら予約を取り消す(次の判定でやり直せるように)
+    // 動いたか分からないときは予約を残す(二重に頼まない)。返事が無ければ、待ち時間の後に不合格になる
+    if (!Rec.surelyNotStarted(e)) {
+      await IO.notify(cfg, `${s.run_id}: Codex に頼み直しましたが、届いたか分かりません(PR #${s.pr})。${waitMin}分待ちます`);
+      return;
+    }
+    // 断られたら予約を取り消す(次の判定でやり直せるように)
     await IO.updateLock(github, repo, evidence, (st) =>
       mine(st) && st.codex_retry_for === head
         ? { next: { ...st, codex_requested_for: s.codex_requested_for, codex_retry_for: null, gate_wait_since: s.gate_wait_since, gate_wait_head: s.gate_wait_head }, summary: `bantohan-lock: codex retry cancel ${s.run_id} ${head.slice(0, 7)}` }

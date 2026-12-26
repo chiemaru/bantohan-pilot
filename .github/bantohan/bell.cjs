@@ -4,10 +4,12 @@
 
 const IO = require("./io.cjs");
 const R = require("./rules.cjs");
+const Rec = require("./recovery.cjs");
 const { jiraIssue, reviveWorkflows, CONTROL_ISSUE_LABEL } = require("./command.cjs");
 
 const MIN = 60 * 1000;
 const START_TRIES = 2; // 同じ ai-ready に開始の命令を書く回数の上限(Jira 自動化と Dots が書いた分も数える)
+const BELLS_PER_HOUR = 6; // 1時間に受ける合図の上限。超えたら無視する(鍵が漏れたおそれ)
 const CLOCK_STALE = 45 * MIN;
 const CLOCK_DEPLOYS = 2; // 24時間に自動で置き直す回数の上限
 const DEPLOY_FILE = "bantohan-clock-deploy.yml";
@@ -24,7 +26,12 @@ function pickStart(tickets, comments, dotsLogin) {
   return null;
 }
 
-// 時計をどうするか。lastRunAt: 時計が最後に動いた時刻(読めなければ null)、deploys: 24時間以内の置き直し
+// この1時間に受けた合図の数(自分を含む)。別の名義の印(skipped)と、自分より後の実行は数えない
+function bellCount(runs, me, now) {
+  return runs.filter((r) => /^bantohan-bell [0-9]+$/.test(r.display_title ?? "") && r.conclusion !== "skipped" && r.id <= me && now - Date.parse(r.created_at) < 60 * MIN).length;
+}
+
+// 時計をどうするか。lastRunAt: 時計が最後に読み取りを終えた時刻(読めなければ null)、deploys: 24時間以内の置き直し
 function clockAction(lastRunAt, deploys, now) {
   if (lastRunAt && now - lastRunAt < CLOCK_STALE) return "ok";
   if (deploys.some((d) => d.status !== "completed" || now - Date.parse(d.created_at) < CLOCK_STALE)) return "wait";
@@ -36,17 +43,35 @@ function clockAction(lastRunAt, deploys, now) {
 // Dots の /bantohan check と同じ。停止中は何もしない
 async function patrol({ github, context, core }) {
   const cfg = IO.cfgFor(github, context.repo);
-  if (cfg.paused) return core.info("停止中(BANTOHAN_PAUSED が true)。何もしない");
+  core.setOutput("go", "false");
+  const why = await Rec.refuse({ github, repo: context.repo, cfg });
+  if (why.length) return core.info(`何もしない: ${why.join(" / ")}`);
+  const { BELL_ID: id, BELL_SHA: sha } = process.env;
+  if (!/^[1-9][0-9]*$/.test(id ?? "")) throw new Error("合図の番号の形が違う");
+  // 合図は、今の main に付いた印だけ受ける
+  const main = (await github.rest.repos.getBranch({ ...context.repo, branch: "main" })).data.commit.sha;
+  if (sha !== main) return core.info("今の main に付いた合図ではない。何もしない");
+  const now = Date.now();
+  const runs = await IO.listRuns(github, context.repo, "bantohan-bell.yml", { per_page: 100, created: `>=${new Date(now - 60 * MIN).toISOString()}` });
+  const n = bellCount(runs, context.runId, now);
+  if (n > BELLS_PER_HOUR) {
+    if (n === BELLS_PER_HOUR + 1) await IO.notify(cfg, "【有田さんの番】番頭はんを起こす合図が1時間に6回を超えたので、無視しています。合図用の鍵が漏れたおそれがあります。GitHub で合図用の App を止めてください", { urgent: true });
+    return core.info(`この1時間で${n}回目の合図。無視する`);
+  }
   await reviveWorkflows(github, context.repo, cfg);
   await IO.dispatch(github, context.repo, "bantohan-gate.yml", { reason: "bell" });
-  await IO.dispatch(github, context.repo, "bantohan-watchdog.yml", { reason: "bell" });
+  await IO.dispatch(github, context.repo, "bantohan-watchdog.yml", { reason: `bell-${id}` }); // この実行の成功が、合図の見回りの完了記録になる
+  core.setOutput("go", "true");
 }
 
 // 始まっていない ai-ready のチケットを探す。命令の可否は、命令を受ける側(bantohan-command)がもう一度確かめる
 async function findStart({ github, context, core }) {
   const repo = context.repo;
   const cfg = IO.cfgFor(github, context.repo);
-  if (cfg.paused) return;
+  const why = await Rec.refuse({ github, repo, cfg });
+  if (why.length) return core.info(`拾わない: ${why.join(" / ")}`);
+  // 前に書いた開始の命令がまだ処理中なら、結果が出るまで書かない
+  if ((await IO.listRuns(github, repo, "bantohan-command.yml")).some((r) => r.status !== "completed")) return core.info("命令の処理中。拾わない");
   const lock = await IO.readLock(github, repo);
   if (lock?.state.stage !== "FREE") return core.info("ロックが使用中。拾わない");
   const project = process.env.BANTOHAN_JIRA_PROJECT || "AIBAGAN";
@@ -75,7 +100,8 @@ async function watchClock({ github, context, core }) {
   const cfg = IO.cfgFor(github, context.repo);
   const url = process.env.BANTOHAN_CLOCK_URL;
   if (!url) return core.info("BANTOHAN_CLOCK_URL が無い(時計はまだ置いていない)");
-  if (cfg.paused) return core.info("停止中。置き直さない");
+  const why = await Rec.refuse({ github, repo: context.repo, cfg });
+  if (why.length) return core.info(`時計に触らない: ${why.join(" / ")}`);
   const now = Date.now();
   let lastRunAt = null;
   let unsent = 0;
@@ -83,7 +109,7 @@ async function watchClock({ github, context, core }) {
     const res = await fetch(`${url.replace(/\/+$/, "")}/health`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) {
       const h = await res.json();
-      lastRunAt = Date.parse(h.last_run_at) || null;
+      lastRunAt = Date.parse(h.last_ok_at) || null;
       unsent = Number(h.unsent) || 0;
     }
   } catch (e) {
@@ -100,4 +126,4 @@ async function watchClock({ github, context, core }) {
   if (what === "notify") await IO.notify(cfg, "【有田さんの番】外の時計が、置き直しても動きません。Claude に調べるよう伝えてください");
 }
 
-module.exports = { pickStart, clockAction, patrol, findStart, watchClock };
+module.exports = { pickStart, bellCount, clockAction, patrol, findStart, watchClock };

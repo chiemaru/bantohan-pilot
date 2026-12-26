@@ -24,6 +24,7 @@ concurrency:
   cancel-in-progress: false
   queue: max
 env:
+  BANTOHAN_RECOVERY: ${{ vars.BANTOHAN_RECOVERY }}
   MODE: ${{ inputs.mode }}
   RUN_ID: ${{ inputs.run_id }}
   TARGET: ${{ inputs.target }}
