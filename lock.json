@@ -86,12 +86,16 @@
   "reason": "戻した(途中停止)",
   "last_run_id": "AIBAGAN-45-r2",
   "evidence": {
-    "workflow": "bantohan-deploy",
-    "run_id": 51871885891,
+    "workflow": "bantohan-gate",
+    "run_id": 51872059093,
     "attempt": 1,
-    "job": "confirm",
-    "actor": "bantohan-control[bot]"
+    "job": "judge",
+    "actor": "chatgpt-codex-connector[bot]"
   },
-  "at": "2026-12-26T00:38:47.498Z",
-  "jira_summary": "【試験】試験ページの版表示を「v20」にする"
+  "at": "2026-12-26T00:39:00.256Z",
+  "jira_summary": "【試験】試験ページの版表示を「v20」にする",
+  "blocked_seen": {
+    "key": "AIBAGAN-49-r1|DEPLOYING|戻した(途中停止)|0|0|0|0",
+    "at": "2026-12-26T00:39:00.256Z"
+  }
 }
