@@ -67,6 +67,13 @@ test("probe-merge: ルール以外の理由(HEAD のずれ・権限不足・通�
   }
 });
 
+test("probe-merge: 停止中は試さない", async () => {
+  const p = probeSetup({ merge: async () => ({}) });
+  process.env.BANTOHAN_PAUSED = "true";
+  await G.probeMerge(p.args, "bantohan-control");
+  assert.equal(p.calls.length, 0);
+});
+
 for (const paused of [false, true]) {
   test(`照合で PR_OPEN に進めたら続けて判定を起動する(停止中=${paused} は起動しない)`, async () => {
     const s = { ...R.initialState(null), stage: "STARTED", run_id: "AIBAGAN-90-r1" };

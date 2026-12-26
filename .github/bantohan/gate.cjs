@@ -178,7 +178,7 @@ async function judge({ github, context, core }) {
   }
   if (j.pend.length) {
     // 試験用の仕掛け(V-07・V-11・V-34): 合格前のマージが断られるかを probe ジョブで試す(1回だけ)
-    if (await F.fakeOnce(github, repo, s.issue, s.run_id, "probe-merge")) {
+    if (!cfg.paused && (await F.fakeOnce(github, repo, s.issue, s.run_id, "probe-merge"))) {
       core.setOutput("probe", "true");
       core.setOutput("run_id", s.run_id);
       core.setOutput("pr", String(s.pr));
@@ -280,6 +280,7 @@ async function probeMerge({ github, context, core }, who) {
   const runId = process.env.RUN_ID;
   const prNumber = Number(process.env.PR);
   const head = process.env.HEAD_SHA;
+  if (cfg.paused) return core.info(`${who}: BANTOHAN_PAUSED が true。試さない`);
   if (!F.fake(runId, "probe-merge")) throw new Error("仕掛けの一覧に無い");
   if (!R.RE.sha.test(head ?? "") || !Number.isInteger(prNumber)) throw new Error("入力の書式が違う");
   // 判定の後に番頭はんが合格を付けていたら、断られることを確かめられないので試さない
