@@ -68,7 +68,7 @@ test("合図で /bantohan check と同じ2つを起こし、見回りに合図�
   withEnv(t, ON);
   const on = fake();
   await B.patrol(on.a);
-  assert.deepEqual(on.did, [["bantohan-gate.yml", "bell"], ["bantohan-watchdog.yml", "bell-77"]]);
+  assert.deepEqual(on.did, [["bantohan-gate.yml", "bell"], ["bantohan-watchdog.yml", "bell-77"], ["bantohan-heartbeat.yml", "bell"]]);
   assert.equal(on.out.go, "true");
 });
 
@@ -105,7 +105,7 @@ test("1時間に6回を超えた合図は無視し、7回目に1回だけ知ら�
     await B.patrol(f.a);
     return f.did.length;
   };
-  assert.deepEqual([await n(6), said.length], [2, 0]);
+  assert.deepEqual([await n(6), said.length], [3, 0]);
   assert.deepEqual([await n(7), said.length], [0, 1]);
   assert.deepEqual([await n(8), said.length], [0, 1]);
 });
@@ -133,6 +133,20 @@ test("時計に届かなければ置き直しを起こす。住所が未登録�
   const f = fake();
   await B.watchClock(f.a);
   assert.deepEqual(f.did.map((x) => x[0]), ["bantohan-clock-deploy.yml"]);
+});
+
+test("合図の見回りからの「息してまっか？」は、今日の報告が済んでいれば出さない。手動はいつでも出す", async () => {
+  const H = require("../heartbeat.cjs");
+  const go = async (reason, reported) => {
+    const out = {};
+    const actions = {
+      listWorkflowRuns: async () => ({ data: { workflow_runs: [{ id: 1 }] } }),
+      listJobsForWorkflowRun: async () => ({ data: { jobs: [{ name: "report", conclusion: reported ? "success" : "skipped" }] } }),
+    };
+    await H.due({ github: { rest: { actions } }, context: { runId: 9, eventName: "workflow_dispatch", payload: { inputs: { reason } }, repo: {} }, core: { info() {}, setOutput: (k, v) => (out[k] = v) } });
+    return out.go;
+  };
+  assert.deepEqual([await go("bell", true), await go("bell", false), await go("manual", true)], ["false", "true", "true"]);
 });
 
 test("合図の受け口: 決まった App の決まった名前の印だけ。印の説明やリンクは読まない", () => {

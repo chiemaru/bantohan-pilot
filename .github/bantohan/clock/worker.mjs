@@ -74,8 +74,10 @@ async function readFacts(env, token, now) {
 
   // その日の報告が済んだ実行を探す。報告は朝いちばんの実行がすることが多いので古い順に見る
   let reported = false;
-  const beats = await wf("bantohan-heartbeat.yml", `status=success&per_page=100&created=>=${iso(rules.dayStart(now))}`);
-  for (const r of beats.reverse().slice(0, 10)) {
+  // 確かめる相手の1つが落ちて実行全体が失敗でも、報告は届いていることがある(report ジョブの結果で決める)
+  const beats = [];
+  for (const st of ["success", "failure"]) beats.push(...(await wf("bantohan-heartbeat.yml", `status=${st}&per_page=100&created=>=${iso(rules.dayStart(now))}`)));
+  for (const r of beats.sort((a, b) => a.id - b.id).slice(0, 10)) {
     const jobs = (await gh(env, token, `/repos/${env.REPO}/actions/runs/${r.id}/jobs?per_page=20`)).jobs;
     if ((reported = jobs.some((j) => j.name === "report" && j.conclusion === "success"))) break;
   }

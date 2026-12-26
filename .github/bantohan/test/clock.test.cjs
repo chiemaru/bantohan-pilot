@@ -141,7 +141,7 @@ test("1日の区切りは heartbeat と同じ", () => {
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 
-async function fakeTick(t, { now, kv, slackOk = true, comments = [], runs = [], bells = [], pause = [], resume = [], gone = false }) {
+async function fakeTick(t, { now, kv, slackOk = true, comments = [], runs = [], bells = [], pause = [], resume = [], gone = false, beat = "success" }) {
   const { tick } = await import("../clock/worker.mjs");
   const calls = [];
   t.mock.method(console, "log", () => {});
@@ -160,7 +160,7 @@ async function fakeTick(t, { now, kv, slackOk = true, comments = [], runs = [], 
     if (p.includes("bantohan-pause.yml")) return Response.json({ workflow_runs: pause });
     if (p.includes("bantohan-resume.yml")) return Response.json({ workflow_runs: resume });
     if (p.includes("bantohan-bell.yml")) return Response.json({ workflow_runs: bells });
-    if (p.includes("bantohan-heartbeat.yml")) return Response.json({ workflow_runs: [{ id: 7 }] });
+    if (p.includes("bantohan-heartbeat.yml")) return Response.json({ workflow_runs: u.searchParams.get("status") === beat ? [{ id: 7 }] : [] });
     if (p.endsWith("/runs/7/jobs")) return Response.json({ jobs: [{ name: "report", conclusion: "success" }] });
     if (p.endsWith("/git/ref/heads/main")) return Response.json({ object: { sha: "a".repeat(40) } });
     if (p.includes("/statuses/")) return Response.json({ id: 4321 });
@@ -246,4 +246,12 @@ test("時計: Slack に断られた知らせは次の回に送り直す。届い
   }
   assert.equal(n, 2);
   assert.equal(lost.value.outbox.length, 1, "残りの件数として見える");
+});
+
+test("時計: 確かめる相手が落ちて実行全体が失敗でも、報告が届いていれば「報告あり」", async (t) => {
+  for (const [beat, ok] of [["success", true], ["failure", true], ["cancelled", undefined]]) {
+    const kv = {};
+    await fakeTick(t, { now: at(20), kv, beat });
+    assert.equal(kv.value.report.ok, ok, beat);
+  }
 });

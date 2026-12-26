@@ -6,9 +6,14 @@ on:
   schedule:
     - cron: "3 23 * * *" # JST 8:03
   workflow_run:
-    workflows: [bantohan-command, bantohan-bell]
+    workflows: [bantohan-command]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      reason:
+        description: bell なら、今日の報告が済んでいれば何もしない(外の時計の合図の見回りから起動)
+        required: false
+        default: manual
 permissions: {}
 concurrency:
   group: bantohan-heartbeat
@@ -23,8 +28,6 @@ env:
 jobs:
   due:
     name: due
-    # bantohan-bell は、合図ではない印でも(何もせずに)動いて終わる。合図だった実行の後だけ確かめる
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.name != 'bantohan-bell' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

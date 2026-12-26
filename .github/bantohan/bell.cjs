@@ -62,6 +62,7 @@ async function patrol({ github, context, core }) {
   await reviveWorkflows(github, context.repo, cfg);
   await IO.dispatch(github, context.repo, "bantohan-gate.yml", { reason: "bell" });
   await IO.dispatch(github, context.repo, "bantohan-watchdog.yml", { reason: `bell-${id}` }); // この実行の成功が、合図の見回りの完了記録になる
+  await IO.dispatch(github, context.repo, "bantohan-heartbeat.yml", { reason: "bell" }); // 今日の報告がまだなら出す
   core.setOutput("go", "true");
 }
 

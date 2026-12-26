@@ -85,11 +85,11 @@ function formatReport(items, now) {
 
 // ---------- 起動の判定 ----------
 
-// 今日(JST 8:00 から)の報告がまだなら go。手動の起動はいつでも go
+// 今日(JST 8:00 から)の報告がまだなら go。手動の起動はいつでも go(合図の見回りからの起動は、定期実行と同じ扱い)
 async function due({ github, context, core }) {
   const repo = context.repo;
   const now = Date.now();
-  if (context.eventName === "workflow_dispatch") return core.setOutput("go", "true");
+  if (context.eventName === "workflow_dispatch" && context.payload?.inputs?.reason !== "bell") return core.setOutput("go", "true");
   const start = dayStart(now);
   const runs = await github.rest.actions.listWorkflowRuns({
     ...repo,
