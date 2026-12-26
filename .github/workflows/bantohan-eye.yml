@@ -1,0 +1,87 @@
+# 守るファイル。見る役: 非公開の2つのリポジトリの状態を読み、止まっているときだけ印を付けて起こす。
+# このリポジトリの実行の記録は公開。出してよいのは「成功したか・起こした件数・決まった文」だけ(.github/bantohan/eye.cjs)。
+# 起動は bantohan-watchdog の最後だけ。変数 BANTOHAN_EYE が空なら何もしない。
+name: bantohan-eye
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: bantohan-eye
+  cancel-in-progress: false
+jobs:
+  # Jira を読むだけ。次のジョブに渡すのは、元に戻せない印だけ
+  ticket:
+    name: ticket
+    if: vars.BANTOHAN_EYE == 'on' || vars.BANTOHAN_EYE == 'card'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: control
+    permissions:
+      contents: read
+    outputs:
+      id: ${{ steps.t.outputs.id }}
+      late: ${{ steps.t.outputs.late }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/bantohan
+          persist-credentials: false
+      - id: t
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BANTOHAN_EYE_JIRA_PROJECT: ${{ vars.BANTOHAN_EYE_JIRA_PROJECT }}
+          JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        with:
+          script: |
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/eye.cjs`);
+            await m.findTicket({ core });
+
+  look:
+    name: look
+    needs: ticket
+    if: always() && (vars.BANTOHAN_EYE == 'on' || vars.BANTOHAN_EYE == 'design' || vars.BANTOHAN_EYE == 'card')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: eye
+    permissions:
+      contents: read
+      issues: write # Slack に送れないときの知らせ
+      actions: read # 続けて失敗した回数
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/bantohan
+          persist-credentials: false
+      # 名前を記録に出さないよう、リポジトリは指定しない(App を入れるのは2つだけ。eye.cjs が確かめる)
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BANTOHAN_EYE_CLIENT_ID }}
+          private-key: ${{ secrets.BANTOHAN_EYE_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-pull-requests: read
+          permission-issues: read
+          permission-actions: read
+          permission-statuses: write
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BANTOHAN_EYE: ${{ vars.BANTOHAN_EYE }}
+          BANTOHAN_EYE_LOGIN: ${{ vars.BANTOHAN_EYE_LOGIN }}
+          BANTOHAN_EYE_MINUTES: ${{ vars.BANTOHAN_EYE_MINUTES }}
+          BANTOHAN_EYE_TOTAL: ${{ vars.BANTOHAN_EYE_TOTAL }}
+          BANTOHAN_PAUSED: ${{ vars.BANTOHAN_PAUSED }}
+          BANTOHAN_DOTS_LOGIN: ${{ vars.BANTOHAN_DOTS_LOGIN }}
+          BANTOHAN_OWNER_LOGIN: ${{ vars.BANTOHAN_OWNER_LOGIN }}
+          EYE_TOKEN: ${{ steps.app.outputs.token }}
+          TICKET_RESULT: ${{ needs.ticket.result }}
+          TICKET_ID: ${{ needs.ticket.outputs.id }}
+          TICKET_LATE: ${{ needs.ticket.outputs.late }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        with:
+          script: |
+            const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/eye.cjs`);
+            await m.run({ github, context, core });

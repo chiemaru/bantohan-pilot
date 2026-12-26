@@ -73,3 +73,17 @@ jobs:
           script: |
             const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/bell.cjs`);
             await m.watchClock({ github, context, core });
+  # 見回り(Dots の check・外の時計の合図・定期実行)の最後に、見る役を起こす。変数 BANTOHAN_EYE が空なら動かない
+  eye:
+    name: eye
+    needs: watch
+    if: always() && vars.BANTOHAN_EYE != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run bantohan-eye.yml --repo "$GITHUB_REPOSITORY" --ref main

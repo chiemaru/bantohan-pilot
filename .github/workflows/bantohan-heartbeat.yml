@@ -160,6 +160,7 @@ jobs:
       contents: read
       issues: write # Slack に送れないときの知らせ
       pull-requests: read
+      actions: read # 見る役の最後の成功
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -170,6 +171,7 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           BANTOHAN_TOKEN_EXPIRES: ${{ vars.BANTOHAN_TOKEN_EXPIRES }}
+          BANTOHAN_EYE: ${{ vars.BANTOHAN_EYE }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         with:
           script: |
