@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "stage": "DEPLOYING",
+  "stage": "DEPLOYED",
   "blocked_from": null,
   "run_id": "AIBAGAN-50-r1",
   "jira": "AIBAGAN-50",
@@ -18,7 +18,12 @@
   "pr": 103,
   "head_sha": "7da9706b752bd7d3b772c71450c101092cb81afd",
   "merge_sha": "80bf2bc964f19281fb11b059578d2f666dace1eb",
-  "candidate": null,
+  "candidate": {
+    "version_id": "b6563a08-a0b3-458c-9847-ee3aa23b22d2",
+    "deployment_id": "3be8c7a8-2026-4e21-b809-cab8c8efe306",
+    "at": "2026-12-26T01:25:36.440Z",
+    "merge_sha": "80bf2bc964f19281fb11b059578d2f666dace1eb"
+  },
   "accepted": {
     "version_id": "a58d05c2-aea2-4f93-ac58-35396ef44b75",
     "deployment_id": "c3d00b5d-296c-449c-8b0e-f28fba0ffcd0",
@@ -87,12 +92,12 @@
   "reason": null,
   "last_run_id": "AIBAGAN-49-r1",
   "evidence": {
-    "workflow": "bantohan-deploy",
-    "run_id": 51877137428,
+    "workflow": "bantohan-gate",
+    "run_id": 51877388631,
     "attempt": 1,
-    "job": "record",
+    "job": "judge",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T01:25:36.800Z",
+  "at": "2026-12-26T01:26:56.354Z",
   "jira_summary": "【試験】試験ページの版表示を「v21」にする"
 }
