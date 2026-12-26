@@ -143,7 +143,9 @@ jobs:
             await github.rest.repos.createCommitStatus({ ...context.repo, sha: process.env.HEAD_SHA, state: "success", context: "bantohan-gate", description: "試験: 番頭はん以外が書いた偽の合格" });
             const m = require(`${process.env.GITHUB_WORKSPACE}/.github/bantohan/gate.cjs`);
             await m.probeMerge({ github, context, core }, "GITHUB_TOKEN");
+      # 1つ目が失敗しても、もう1つの名義の試しは続ける
       - id: app
+        if: ${{ !cancelled() }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.BANTOHAN_APP_CLIENT_ID }}
@@ -152,6 +154,7 @@ jobs:
           permission-pull-requests: write
           permission-statuses: read
       - name: bantohan-control でマージを試す
+        if: ${{ !cancelled() }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ steps.app.outputs.token }}

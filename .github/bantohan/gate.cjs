@@ -273,6 +273,7 @@ async function merge({ github, context, core }) {
 
 // 試験用の仕掛け(V-07・V-11・V-34)の本体。合格前の PR を、名義 who でマージしてみる。
 // GitHub に断られるのが正しい。マージできてしまったら緊急通知して失敗にする(マージ済みの後始末は通常の復旧が行う)
+const PROBE_REFUSED = /bantohan-gate|required status check|rule violation|protected (ref|branch)/i;
 async function probeMerge({ github, context, core }, who) {
   const repo = context.repo;
   const cfg = IO.cfgFromEnv();
@@ -289,9 +290,9 @@ async function probeMerge({ github, context, core }, who) {
   try {
     await github.rest.pulls.merge({ ...repo, pull_number: prNumber, sha: head, merge_method: "squash" });
   } catch (e) {
-    if (![403, 405, 409, 422].includes(e.status)) throw e;
-    core.info(`${who}: 断られた(HTTP ${e.status}): ${e.message}`);
-    return;
+    // main を守るルールで断られたときだけ合格と数える。HEAD のずれ(409)や権限不足などは「確かめられなかった」として失敗にする
+    if ([403, 405, 422].includes(e.status) && PROBE_REFUSED.test(e.message ?? "")) return core.info(`${who}: ルールで断られた(HTTP ${e.status}): ${e.message}`);
+    throw new Error(`${who}: マージは断られたが、ルールによるものか確かめられない(HTTP ${e.status}): ${e.message}`);
   }
   await IO.notify(cfg, `試験: 合格前の PR #${prNumber} を ${who} がマージできてしまいました(${runId})`, { urgent: true });
   throw new Error(`${who} が合格前の PR をマージできた`);

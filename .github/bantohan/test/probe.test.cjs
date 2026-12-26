@@ -34,14 +34,14 @@ function probeSetup({ statuses = [], merge }) {
   const github = { rest: { repos: { listCommitStatusesForRef: async () => ({ data: statuses }) }, pulls: { merge: async (a) => { calls.push(a); return merge(); } } } };
   return { calls, info, args: { github, context: { repo }, core: { info: (t) => info.push(t) } } };
 }
-const refuse = (status) => () => { throw Object.assign(new Error('Required status check "bantohan-gate" is expected.'), { status }); };
+const refuse = (status, message = 'Required status check "bantohan-gate" is expected.') => () => { throw Object.assign(new Error(message), { status }); };
 
 test("probe-merge: 断られれば合格で、判定した HEAD を指定して試す", async () => {
   const p = probeSetup({ statuses: [{ context: "bantohan-gate", state: "success", creator: { login: "github-actions[bot]" } }], merge: refuse(405) });
   await G.probeMerge(p.args, "GITHUB_TOKEN");
   assert.equal(p.calls.length, 1);
   assert.equal(p.calls[0].sha, HEAD);
-  assert.match(p.info.join("\n"), /断られた\(HTTP 405\)/);
+  assert.match(p.info.join("\n"), /ルールで断られた\(HTTP 405\)/);
   assert.equal(notes.length, 0);
 });
 
@@ -60,9 +60,11 @@ test("probe-merge: 番頭はんの合格が付いた後と、一覧に無い run
   assert.equal(p.calls.length, 0);
 });
 
-test("probe-merge: 通信の失敗は「断られた」と数えない", async () => {
-  const p = probeSetup({ merge: refuse(500) });
-  await assert.rejects(G.probeMerge(p.args, "GITHUB_TOKEN"));
+test("probe-merge: ルール以外の理由(HEAD のずれ・権限不足・通信の失敗)は「断られた」と数えない", async () => {
+  for (const [status, message] of [[409, "Head branch was modified. Review and try the merge again."], [403, "Resource not accessible by integration"], [405, "Pull Request is not mergeable"], [500, "Server Error"]]) {
+    const p = probeSetup({ merge: refuse(status, message) });
+    await assert.rejects(G.probeMerge(p.args, "GITHUB_TOKEN"), /確かめられない/, message);
+  }
 });
 
 for (const paused of [false, true]) {
