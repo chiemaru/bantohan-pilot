@@ -1,4 +1,7 @@
 {
-  "note": "段階1の宿題B(試験用の仕掛け)。試験は 2026-12-18 にすべて終わったので空に戻した。再び使うときも変更は bantohan-protected-merge を通す",
-  "faults": []
+  "note": "段階1の残りの実機試験(V-07・V-11・V-34・V-26)。run を指定しているので、この run が終われば何も起こさない。変更は bantohan-protected-merge を通す",
+  "faults": [
+    { "jira": "AIBAGAN-50", "run": "AIBAGAN-50-r1", "at": "probe-merge", "do": "attempt", "test": "V-07・V-11・V-34" },
+    { "jira": "AIBAGAN-50", "run": "AIBAGAN-50-r1", "at": "accept-active", "do": "fake-other-version", "test": "V-26" }
+  ]
 }

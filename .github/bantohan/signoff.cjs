@@ -49,7 +49,11 @@ async function accept({ github, context, core }) {
   if (!(approvals.length === 1 && forEnv.length === 1 && forEnv[0].user?.login === cfg.ownerLogin && forEnv[0].state === "approved")) {
     why.push("stg-signoff への審査が「有田さんの承認1件」ではない");
   }
-  const { active } = await IO.cfDeployments(cfg);
+  let { active } = await IO.cfDeployments(cfg);
+  // 試験用の仕掛け(V-26): 有効な承認依頼のときだけ、稼働中を確認済みの版にすり替える(1回だけ)
+  if (!why.length && (await F.fakeOnce(github, repo, s.issue, runId, "accept-active"))) {
+    active = { ...active, versions: [{ version_id: s.accepted?.version_id, percentage: 100 }] };
+  }
   if (!R.deploysOnly(active, s.candidate?.version_id)) why.push("STGの稼働中が候補ではない");
   if (why.length) {
     // 有効な承認依頼でない古い実行は何も書き換えない
