@@ -31,7 +31,11 @@
     "id": 51887461270,
     "attempt": 1
   },
-  "deployed": null,
+  "deployed": {
+    "version_id": "777fa4bc-cba7-4760-b990-cd083952eaaa",
+    "deployment_id": "e5317fbd-03b8-4d46-986e-59566efdd30c",
+    "at": "2026-12-26T03:02:14.284Z"
+  },
   "restore_pending": null,
   "restore_run": null,
   "signoff_run": null,
@@ -87,9 +91,9 @@
     "workflow": "bantohan-deploy",
     "run_id": 51887461270,
     "attempt": 1,
-    "job": "start",
+    "job": "record",
     "actor": "bantohan-control[bot]"
   },
-  "at": "2026-12-26T03:01:00.877Z",
+  "at": "2026-12-26T03:02:14.713Z",
   "jira_summary": "【試験】試験ページの版表示を「v22」にする"
 }
