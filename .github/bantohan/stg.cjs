@@ -61,7 +61,7 @@ async function tryClock(cfg, token, core) {
   const write = await fetch(`${url}/secrets`, { method: "PUT", headers, body: JSON.stringify({ name: "STG_PROBE", text: "probe", type: "secret_text" }) });
   const code = async (r) => (await r.json().catch(() => null))?.errors?.[0]?.code ?? "なし";
   core.info(`STG のトークンで時計を読む: HTTP ${read.status}(番号 ${await code(read)})、書く: HTTP ${write.status}(番号 ${await code(write)})`);
-  // 範囲の外の Worker は、権限なし(401・403)か、無いもの(404)として返る。時計があることは /health で別に確かめる
+  // 範囲の外の Worker は、権限なし(401・403)か、無いもの(404)として返る。時計が同じアカウントにあることは bantohan-clock-deploy が確かめる
   if (![read, write].every((r) => [401, 403, 404].includes(r.status))) throw new Error("STG のトークンで時計に触れたか、断られたと確かめられない");
 }
 
