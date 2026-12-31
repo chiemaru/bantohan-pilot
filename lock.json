@@ -14,7 +14,7 @@
       "text": "既存の表示はそのまま表示される"
     }
   ],
-  "issue": null,
+  "issue": 110,
   "pr": null,
   "head_sha": null,
   "merge_sha": null,
@@ -93,6 +93,6 @@
     "command": "/bantohan start AIBAGAN-52",
     "comment_id": 8239253677
   },
-  "at": "2026-12-31T00:25:13.583Z",
+  "at": "2026-12-31T00:25:16.305Z",
   "jira_summary": "【試験】試験ページの版表示を「v23」にする"
 }
