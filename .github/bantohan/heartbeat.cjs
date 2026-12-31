@@ -91,13 +91,14 @@ async function due({ github, context, core }) {
   const now = Date.now();
   if (context.eventName === "workflow_dispatch" && context.payload?.inputs?.reason !== "bell") return core.setOutput("go", "true");
   const start = dayStart(now);
-  const runs = await github.rest.actions.listWorkflowRuns({
+  // 動きの多い日は50回を超える。全部のページを読み、報告があるはずの朝いちばんから見る
+  const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
     ...repo,
     workflow_id: "bantohan-heartbeat.yml",
     created: `>=${new Date(start).toISOString()}`,
-    per_page: 50,
+    per_page: 100,
   });
-  for (const run of runs.data.workflow_runs) {
+  for (const run of runs.sort((a, b) => a.id - b.id)) {
     if (run.id === context.runId) continue;
     const jobs = await github.rest.actions.listJobsForWorkflowRun({ ...repo, run_id: run.id, filter: "latest", per_page: 20 });
     if (jobs.data.jobs.some((j) => j.name === "report" && j.conclusion === "success")) {
