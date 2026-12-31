@@ -120,7 +120,7 @@ jobs:
     needs: judge
     if: needs.judge.outputs.probe == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     environment: control
     permissions:
       contents: write

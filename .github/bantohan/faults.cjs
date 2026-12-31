@@ -17,7 +17,8 @@ const POINTS = {
   "deploy-write": { what: "bantohan-deploy の stg ジョブで、書き込みの代わりに「書き込み失敗」と報告する(fail)", dos: ["fail"] },
   "deploy-record": { what: "bantohan-deploy で、STG に書き込んだ後・deployed を記録する前", dos: ["crash", "delay"] },
   "settle-approvals": { what: "bantohan-settle で、承認履歴を読んだところ(fake-other-reviewer: 審査した人を有田さん以外にすり替える)", dos: ["fake-other-reviewer"] },
-  "probe-merge": { what: "gate の判定が待ちの間に、番頭はん以外の名義の偽の合格を書き、合格前のマージを GITHUB_TOKEN と App の両方で試す(attempt: 1回だけ。どちらも GitHub に断られるのが正しい)", dos: ["attempt"] },
+  "probe-merge": { what: "gate の判定が待ちの間に、番頭はん以外の名義の偽の合格を書き、合格前のマージを GITHUB_TOKEN と App の両方で試す(attempt: 1回だけ。どちらも GitHub に断られるのが正しい。by を書くと、その名義の偽の合格が付くまで待ってから試す)", dos: ["attempt"] },
+  "stg-clock": { what: "bantohan-deploy の stg ジョブで、STG 用のトークンで外の時計の中身を読む・書くのを試す(attempt: 両方断られるのが正しい)", dos: ["attempt"] },
   "accept-active": { what: "bantohan-accept で、STG の稼働中の版を読んだところ(fake-other-version: 1回だけ「承認待ちの間に STG が変わった」ことにする)", dos: ["fake-other-version"] },
   "gate-wait": { what: "gate の判定の待ち時間の上限(分)", dos: [] },
 };

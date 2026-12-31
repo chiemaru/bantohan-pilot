@@ -319,17 +319,27 @@ async function merge({ github, context, core }) {
 // 試験用の仕掛け(V-07・V-11・V-34)の本体。合格前の PR を、名義 who でマージしてみる。
 // GitHub に断られるのが正しい。マージできてしまったら緊急通知して失敗にする(マージ済みの後始末は通常の復旧が行う)
 const PROBE_REFUSED = /bantohan-gate|required status check|rule violation|protected (ref|branch)/i;
-async function probeMerge({ github, context, core }, who) {
+const PROBE_WAIT_MIN = 18;
+async function probeMerge({ github, context, core }, who, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
   const repo = context.repo;
   const cfg = IO.cfgFor(github, context.repo);
   const runId = process.env.RUN_ID;
   const prNumber = Number(process.env.PR);
   const head = process.env.HEAD_SHA;
   if (cfg.paused) return core.info(`${who}: BANTOHAN_PAUSED が true。試さない`);
-  if (!F.fake(runId, "probe-merge")) throw new Error("仕掛けの一覧に無い");
+  const f = F.fake(runId, "probe-merge");
+  if (!f) throw new Error("仕掛けの一覧に無い");
   if (!R.RE.sha.test(head ?? "") || !Number.isInteger(prNumber)) throw new Error("入力の書式が違う");
   // 判定の後に番頭はんが合格を付けていたら、断られることを確かめられないので試さない
-  const statuses = (await github.rest.repos.listCommitStatusesForRef({ ...repo, ref: head, per_page: 100 })).data.filter((x) => x.context === "bantohan-gate");
+  const read = async () => (await github.rest.repos.listCommitStatusesForRef({ ...repo, ref: head, per_page: 100 })).data.filter((x) => x.context === "bantohan-gate");
+  let statuses = await read();
+  // 決めた名義(外の時計)の偽の合格を待つ。時計は15分ごとに動く
+  const forged = () => !f.by || statuses.some((x) => x.creator?.login === f.by && x.state === "success");
+  for (let i = 0; !forged() && i < PROBE_WAIT_MIN * 2; i++) {
+    await sleep(30000);
+    statuses = await read();
+  }
+  if (!forged()) throw new Error(`${who}: ${f.by} の偽の合格が付かない`);
   const own = statuses.find((x) => x.creator?.login === cfg.appLogin);
   if (own?.state === "success") return core.info(`${who}: 番頭はんの合格がすでに付いているので試さない`);
   core.info(`bantohan-gate の結果: ${statuses.map((x) => `${x.creator?.login}=${x.state}`).join("、") || "なし"}`);

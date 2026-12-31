@@ -117,3 +117,28 @@ for (const [name, faulty] of [["仕掛けなしなら OK を確定する", false
     }
   });
 }
+
+test("probe-merge: by を書いたら、その名義の偽の合格が付くまで待ってから試す", async () => {
+  const mark = (login) => ({ context: "bantohan-gate", state: "success", creator: { login } });
+  const statuses = [mark("github-actions[bot]")];
+  const p = probeSetup({ statuses, merge: refuse(405) });
+  patch(F, "fake", () => ({ do: "attempt", by: "bantohan-clock[bot]" }));
+  await assert.rejects(G.probeMerge(p.args, "GITHUB_TOKEN", async () => {}), /偽の合格が付かない/);
+  assert.equal(p.calls.length, 0);
+  await G.probeMerge(p.args, "GITHUB_TOKEN", async () => statuses.push(mark("bantohan-clock[bot]")));
+  assert.equal(p.calls.length, 1);
+});
+
+test("stg-clock: 読む・書くの両方が断られたときだけ進む", async (t) => {
+  const run = (read, write) => {
+    t.mock.method(globalThis, "fetch", async (url, o) => {
+      assert.match(url, /\/scripts\/bantohan-clock(\/secrets)?$/);
+      return Response.json({ errors: [{ code: 10000 }] }, { status: o.method === "PUT" ? write : read });
+    });
+    return require("../stg.cjs").tryClock({ cfAccount: "acc" }, "secret-token", { info: (s) => assert.ok(!s.includes("secret-token")) });
+  };
+  await run(403, 403);
+  await assert.rejects(run(200, 403), /触れたか/);
+  await assert.rejects(run(403, 200), /触れたか/);
+  await assert.rejects(run(500, 403), /触れたか/);
+});
