@@ -1,6 +1,7 @@
 // 外の時計の本体(Cloudflare Workers)。判定は rules.cjs。守るファイル。
 // GitHub の鍵でできるのは、コミットに印(commit status)を付けることだけ。番頭はんは印の中身を読まず、自分で見回る。
 import rules from "./rules.cjs";
+import { probe } from "./probe.mjs";
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -29,13 +30,16 @@ export async function appJwt(clientId, pem, now) {
   return `${body}.${b64url(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(body)))}`;
 }
 
-async function gh(env, token, path, body) {
-  const res = await fetch(`https://api.github.com${path}`, {
+const send = (token, path, body) =>
+  fetch(`https://api.github.com${path}`, {
     method: body ? "POST" : "GET",
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "bantohan-clock" },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   });
+
+async function gh(env, token, path, body) {
+  const res = await send(token, path, body);
   if (!res.ok) throw new Error(`GitHub HTTP ${res.status}`);
   return res.json();
 }
@@ -140,14 +144,32 @@ async function deliver(env, outbox, now) {
   return left;
 }
 
+// 実機試験(普段は指示が無いので何もしない)。失敗しても時計の仕事には影響させない
+export async function runProbe(env, now = Date.now()) {
+  const base = `/repos/${env.REPO}`;
+  try {
+    await probe(env, {
+      full: async () => (await gh(env, await appJwt(env.BELL_CLIENT_ID, env.BELL_PRIVATE_KEY, now), `/app/installations/${env.BELL_INSTALLATION_ID}/access_tokens`, {})).token,
+      bell: () => bellToken(env, now),
+      get: (token, path) => gh(env, token, base + path),
+      post: (token, path, body) => send(token, base + path, body),
+      ring: (token) => ringBell(env, token),
+    }, now);
+  } catch (e) {
+    console.log(`試験に失敗: ${e.message}`);
+  }
+}
+
 export default {
   async scheduled(_event, env) {
     await tick(env);
+    await runProbe(env);
   },
-  // 番頭はんが、時計の生存を確かめるための窓口。最後に読み取りを終えた時刻と、Slack に送れずに残っている件数だけを返す
+  // 番頭はんが、時計の生存を確かめるための窓口。最後に読み取りを終えた時刻と、Slack に送れずに残っている件数を返す(試験の間は、その結果の番号も)
   async fetch(req, env) {
     if (new URL(req.url).pathname !== "/health") return new Response("not found", { status: 404 });
     const s = await env.STATE.get(STATE_KEY, "json");
-    return Response.json({ last_ok_at: s?.lastOkAt ? new Date(s.lastOkAt).toISOString() : null, unsent: s?.outbox?.length ?? 0 });
+    const trial = (await env.STATE.get("probe", "json")) && (await env.STATE.get("probe-result", "json"));
+    return Response.json({ last_ok_at: s?.lastOkAt ? new Date(s.lastOkAt).toISOString() : null, unsent: s?.outbox?.length ?? 0, ...(trial ? { probe: trial } : {}) });
   },
 };

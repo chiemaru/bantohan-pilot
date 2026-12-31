@@ -46,6 +46,18 @@ test("出来事の取りこぼし: 15分たっても判定が動いていなけ�
   assert.equal(look("design", null, { pr: { created_at: ago(14) } }), null, "開いたばかり");
 });
 
+test("判定をわざと起こさない合図は、取りこぼしに数えない", () => {
+  const state = (code, security) => `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${H}","status":"${code}"},"security_review":{"status":${JSON.stringify(security)}}} -->`;
+  const comment = (login, body) => look("design", codex, { comments: [says(login, body, 20)] });
+  assert.equal(comment(logins.dots, "@codex review\n\nこれは設計書です"), null, "Codex への頼み");
+  assert.equal(comment(logins.codex, state("running", null)), null, "Codex のレビュー中");
+  assert.ok(comment(logins.codex, state("completed", null)), "Codex のレビューが終わった");
+  assert.ok(comment(logins.codex, state("completed", "running")), "コードのレビューは終わり、別のレビューが途中");
+  assert.ok(comment(logins.codex, state("failed", "running")), "コードのレビューは失敗、別のレビューが途中");
+  assert.ok(comment(logins.owner, 'なぜ "status":"running" のまま?'), "有田さんが同じ文字を書いた");
+  assert.equal(look("design", codex, { reviews: [{ user: { login: logins.owner }, submitted_at: ago(20) }] }), null, "判定が読まない、有田さんのレビュー");
+});
+
 test("判定の順番待ち: 20分を過ぎたら止まり。ただし今は起こせない", () => {
   const s = look("design", codex, { runs: gate(21, { status: "queued", conclusion: null }) });
   assert.equal(s.what, "判定が順番待ちのまま");

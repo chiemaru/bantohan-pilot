@@ -29,6 +29,7 @@ async function check({ github, context, core }) {
     const a = R.annotationFor(runId, target);
     core.setOutput("tag", a.tag);
     core.setOutput("message", a.message);
+    if (F.fake(runId, "stg-clock")) await tryClock(cfg, token, core);
     // 試験用の仕掛け(F-10): 書き込まずに「書き込み失敗」と報告する
     if (F.fake(runId, "deploy-write")) return decide("failure", "試験用の仕掛け: 書き込まずに失敗と報告する");
     return decide("write");
@@ -52,4 +53,16 @@ async function check({ github, context, core }) {
   return decide("write");
 }
 
-module.exports = { check };
+// 試験用の仕掛け(stg-clock): STG 用のトークンで、外の時計の中身を読む・秘密の値を書くのを試す。両方断られなければ、STG に反映せずに止める
+async function tryClock(cfg, token, core) {
+  const url = `https://api.cloudflare.com/client/v4/accounts/${cfg.cfAccount}/workers/scripts/bantohan-clock`;
+  const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const read = await fetch(url, { headers });
+  const write = await fetch(`${url}/secrets`, { method: "PUT", headers, body: JSON.stringify({ name: "STG_PROBE", text: "probe", type: "secret_text" }) });
+  const code = async (r) => (await r.json().catch(() => null))?.errors?.[0]?.code ?? "なし";
+  core.info(`STG のトークンで時計を読む: HTTP ${read.status}(番号 ${await code(read)})、書く: HTTP ${write.status}(番号 ${await code(write)})`);
+  // 範囲の外の Worker は、権限なし(401・403)か、無いもの(404)として返る。時計があることは /health で別に確かめる
+  if (![read, write].every((r) => [401, 403, 404].includes(r.status))) throw new Error("STG のトークンで時計に触れたか、断られたと確かめられない");
+}
+
+module.exports = { check, tryClock };

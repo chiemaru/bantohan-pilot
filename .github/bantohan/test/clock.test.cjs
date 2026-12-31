@@ -219,7 +219,7 @@ test("時計: 動いていれば何も書かず、最後に読み取りを終え
   const calls = await fakeTick(t, { now: at(20), kv, comments: [check("2026-12-25T09:02:41Z")] });
   assert.equal(calls.filter((c) => c.method === "POST").length, 1); // トークンの受け取りだけ
   const { default: w } = await import("../clock/worker.mjs");
-  const env = { STATE: { get: async () => kv.value } };
+  const env = { STATE: { get: async (k) => (k.startsWith("probe") ? null : kv.value) } };
   assert.deepEqual(await (await w.fetch(new Request("https://c.test/health"), env)).json(), { last_ok_at: new Date(at(20)).toISOString(), unsent: 0 });
   assert.equal((await w.fetch(new Request("https://c.test/"), env)).status, 404);
 });
@@ -254,4 +254,36 @@ test("時計: 確かめる相手が落ちて実行全体が失敗でも、報告
     await fakeTick(t, { now: at(20), kv, beat });
     assert.equal(kv.value.report.ok, ok, beat);
   }
+});
+
+// 実機試験(clock/probe.mjs)。指示の無いときは何もしない
+async function fakeProbe(order, { kv = {}, times = 1, prs = [] } = {}) {
+  const { probe } = await import("../clock/probe.mjs");
+  if (order) kv.probe = order;
+  const calls = [];
+  const api = {
+    full: async () => "full", bell: async () => "bell",
+    get: async (_t, p) => (p.startsWith("/pulls") ? prs : { object: { sha: "a".repeat(40) } }),
+    post: async (token, p) => { calls.push([token, p]); return { status: p.startsWith("/statuses/") ? 201 : 403 }; },
+    ring: async (token) => { calls.push([token, "ring"]); return calls.length; },
+  };
+  const env = { CONTROL_ISSUE: "2", STATE: { get: async (k) => kv[k] ?? null, put: async (k, v) => (kv[k] = JSON.parse(v)) } };
+  for (let i = 0; i < times; i++) await probe(env, api, at(15 * i));
+  return { calls, r: kv["probe-result"] };
+}
+
+test("時計の試験: 指示が無ければ何もしない。断られるはずの操作は1回だけ、合図は決めた回数まで", async () => {
+  assert.deepEqual(await fakeProbe(null), { calls: [], r: undefined });
+  const { calls, r } = await fakeProbe({ id: "1", deny: true, rings: 99 }, { times: 14 });
+  assert.deepEqual(calls.filter((c) => c[0] === "full").map((c) => c[1]), ["/issues/2/comments", "/git/refs", "/actions/workflows/bantohan-heartbeat.yml/dispatches"]);
+  assert.deepEqual(r.deny, { comment: 403, push: 403, dispatch: 403 });
+  assert.equal(r.rings.length, 10);
+});
+
+test("時計の試験: 偽の合格は、指示した run の PR にだけ1回付ける", async () => {
+  const prs = [{ number: 4, title: "[AIBAGAN-52-r10] x", head: { sha: "b" } }, { number: 5, title: "[AIBAGAN-52-r1] x", head: { sha: "c" } }];
+  const { calls, r } = await fakeProbe({ id: "1", run: "AIBAGAN-52-r1" }, { times: 2, prs });
+  assert.deepEqual(calls, [["bell", "/statuses/c"]]);
+  assert.deepEqual(r.forged, { pr: 5, status: 201 });
+  assert.deepEqual((await fakeProbe({ id: "1", run: "AIBAGAN-52-r1" }, { prs: prs.slice(0, 1) })).calls, []);
 });

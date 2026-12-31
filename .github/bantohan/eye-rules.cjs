@@ -95,11 +95,13 @@ function prStall(kind, f) {
     // 有田さんの番。合格の後に新しい版が来たときだけ見る
     if (st.phase !== "shin" && st.phase_head !== head && !judged(headAt)) add("新しい版が判定されていない", headAt + GRACE);
   } else {
-    // 出来事の取りこぼし
+    // 出来事の取りこぼし。判定をわざと起こさないコメント(Codex への頼みと、Codex の「レビュー中」)は数えない(両リポジトリの gate の条件と同じ)
+    const quiet = (c) => String(c.body).startsWith("@codex review") || (c.user.login === f.logins.codex && String(c.body).includes('"status":"running"') && !/"status":"(completed|failed)"/.test(String(c.body)));
     const watched = [f.logins.codex, f.logins.dots, f.logins.owner];
     const events = [
-      ...comments.filter((c) => watched.includes(c.user?.login)).map((c) => ms(c.user.login === f.logins.codex ? c.updated_at : c.created_at)),
-      ...(f.reviews ?? []).filter((r) => watched.includes(r.user?.login)).map((r) => ms(r.submitted_at)),
+      ...comments.filter((c) => watched.includes(c.user?.login) && !quiet(c)).map((c) => ms(c.user.login === f.logins.codex ? c.updated_at : c.created_at)),
+      // レビューは、判定が読む Codex のものだけ。提出そのものは判定を起こさず、続く「終わった」コメントが起こす。それが来ないときは、ここで拾う
+      ...(f.reviews ?? []).filter((r) => r.user?.login === f.logins.codex).map((r) => ms(r.submitted_at)),
       ...(kind === "card" ? (runs["test.yml"] ?? []).filter((r) => r.head_sha === head && !active(r)).map((r) => ms(r.updated_at)) : []),
       ...((st.fix?.from_head ?? st.phase_head) !== head ? [headAt] : []),
     ].filter(Number.isFinite);
