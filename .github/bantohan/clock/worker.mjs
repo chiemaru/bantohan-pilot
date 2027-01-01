@@ -51,7 +51,9 @@ async function bellToken(env, now) {
   return r.token;
 }
 
-async function readFacts(env, token, now) {
+// 無料枠の計算時間は1回10ミリ秒。応答は1件で約13KBあり、読み解く量がそのまま計算時間になるので、要る分だけ読む。
+// 見回りの最後の時刻と報告の有無は state が覚えているので、直近の分だけでよい
+export async function readFacts(env, token, now, prev) {
   const iso = (t) => new Date(t).toISOString();
   const wf = (file, q) => gh(env, token, `/repos/${env.REPO}/actions/workflows/${file}/runs?${q}`).then((r) => r.workflow_runs);
 
@@ -63,8 +65,9 @@ async function readFacts(env, token, now) {
   }
 
   // 見回りの実行は、名前で種類を見分ける(bantohan-watchdog.yml の run-name)
-  const runs = await wf("bantohan-watchdog.yml", "per_page=50");
-  const bells = await wf("bantohan-bell.yml", "event=status&per_page=50");
+  const runs = await wf("bantohan-watchdog.yml", "per_page=10");
+  const bells = [];
+  for (const st of ["queued", "in_progress"]) bells.push(...(await wf("bantohan-bell.yml", `event=status&status=${st}&per_page=5`)));
   const okRuns = runs.filter((r) => r.status === "completed" && r.conclusion === "success").map((r) => ({ name: r.display_title.replace(/^bantohan-watchdog /, ""), at: Date.parse(r.updated_at) }));
   const patrols = okRuns.filter((r) => /^(check|schedule)( paused)?$/.test(r.name));
   const bellsDone = okRuns.map((r) => r.name.match(/^bell-([0-9]+)/)?.[1]).filter(Boolean).map(Number);
@@ -77,10 +80,11 @@ async function readFacts(env, token, now) {
   const paused = Math.max(pausedAt, resumedAt) > seen.at ? pausedAt > resumedAt : seen.paused;
 
   // その日の報告が済んだ実行を探す。報告は朝いちばんの実行がすることが多いので古い順に見る
-  let reported = false;
+  const day = rules.dayStart(now);
+  let reported = prev?.report?.day === day && prev.report.ok === true;
   // 確かめる相手の1つが落ちて実行全体が失敗でも、報告は届いていることがある(report ジョブの結果で決める)
   const beats = [];
-  for (const st of ["success", "failure"]) beats.push(...(await wf("bantohan-heartbeat.yml", `status=${st}&per_page=100&created=>=${iso(rules.dayStart(now))}`)));
+  if (!reported) for (const st of ["success", "failure"]) beats.push(...(await wf("bantohan-heartbeat.yml", `status=${st}&per_page=100&created=>=${iso(day)}`)));
   for (const r of beats.sort((a, b) => a.id - b.id).slice(0, 10)) {
     const jobs = (await gh(env, token, `/repos/${env.REPO}/actions/runs/${r.id}/jobs?per_page=20`)).jobs;
     if ((reported = jobs.some((j) => j.name === "report" && j.conclusion === "success"))) break;
@@ -105,7 +109,7 @@ export async function tick(env, now = Date.now()) {
   let facts;
   try {
     token = await bellToken(env, now);
-    facts = await readFacts(env, token, now);
+    facts = await readFacts(env, token, now, prev);
   } catch (e) {
     facts = { error: e.message };
   }

@@ -143,7 +143,7 @@ test("合図の見回りからの「息してまっか？」は、今日の報�
       listWorkflowRuns: async () => ({ data: { workflow_runs: [{ id: 1 }] } }),
       listJobsForWorkflowRun: async () => ({ data: { jobs: [{ name: "report", conclusion: reported ? "success" : "skipped" }] } }),
     };
-    await H.due({ github: { rest: { actions } }, context: { runId: 9, eventName: "workflow_dispatch", payload: { inputs: { reason } }, repo: {} }, core: { info() {}, setOutput: (k, v) => (out[k] = v) } });
+    await H.due({ github: { rest: { actions }, paginate: async (fn, o) => (await fn(o)).data.workflow_runs }, context: { runId: 9, eventName: "workflow_dispatch", payload: { inputs: { reason } }, repo: {} }, core: { info() {}, setOutput: (k, v) => (out[k] = v) } });
     return out.go;
   };
   assert.deepEqual([await go("bell", true), await go("bell", false), await go("manual", true)], ["false", "true", "true"]);

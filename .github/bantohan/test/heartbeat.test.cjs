@@ -63,3 +63,25 @@ test("報告は異常を先に並べる", () => {
   assert.match(lines[3], /:white_check_mark: A/);
   assert.match(H.formatReport([{ name: "A", ok: true, detail: "a" }], now), /みな元気です/);
 });
+
+test("due: 1日に50回を超えて動いても、朝の報告を見つけて2通目を出さない", async () => {
+  // GitHub と同じく新しい順。報告は朝いちばん(id 1)の実行がした
+  const ids = Array.from({ length: 130 }, (_, i) => 130 - i);
+  let looked = 0;
+  const actions = {
+    listWorkflowRuns: async ({ per_page: n, page = 1 }) => ({ data: { workflow_runs: ids.slice((page - 1) * n, page * n).map((id) => ({ id })) } }),
+    listJobsForWorkflowRun: async ({ run_id }) => (looked++, { data: { jobs: [{ name: "report", conclusion: run_id === 1 ? "success" : "skipped" }] } }),
+  };
+  const paginate = async (fn, o) => {
+    const all = [];
+    for (let page = 1; ; page++) {
+      const list = (await fn({ ...o, page })).data.workflow_runs;
+      all.push(...list);
+      if (list.length < o.per_page) return all;
+    }
+  };
+  const out = {};
+  await H.due({ github: { rest: { actions }, paginate }, context: { repo: { owner: "o", repo: "r" }, runId: 130, eventName: "workflow_run" }, core: { info: () => {}, setOutput: (k, v) => (out[k] = v) } });
+  assert.deepEqual(out, { go: "false" });
+  assert.equal(looked, 1);
+});

@@ -1,7 +1,4 @@
 {
-  "note": "外の時計の実機試験(auto-recovery.md 7章 R3)。run を指定しているので、この run が終われば何も起こさない。変更は bantohan-protected-merge を通す",
-  "faults": [
-    { "jira": "AIBAGAN-52", "run": "AIBAGAN-52-r1", "at": "probe-merge", "do": "attempt", "by": "bantohan-clock[bot]", "test": "時計の名義の偽の合格ではマージできない" },
-    { "jira": "AIBAGAN-52", "run": "AIBAGAN-52-r1", "at": "stg-clock", "do": "attempt", "test": "STG 用のトークンで時計に触れない" }
-  ]
+  "note": "実機試験の仕掛け。今は何も無い(12/31 の外の時計の試験は済み)。変更は bantohan-protected-merge を通す",
+  "faults": []
 }
