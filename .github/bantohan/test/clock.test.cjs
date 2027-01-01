@@ -287,3 +287,23 @@ test("時計の試験: 偽の合格は、指示した run の PR にだけ1回�
   assert.deepEqual(r.forged, { pr: 5, status: 201 });
   assert.deepEqual((await fakeProbe({ id: "1", run: "AIBAGAN-52-r1" }, { prs: prs.slice(0, 1) })).calls, []);
 });
+
+test("時計: 計算時間を抑えるため、実行の一覧は直近だけ読み、報告を見つけた後はその日の一覧を読まない", async (t) => {
+  const { readFacts } = await import("../clock/worker.mjs");
+  const { dayStart } = require("../clock/rules.cjs");
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(url);
+    return Response.json(url.includes("/comments") ? [] : { workflow_runs: [], jobs: [] });
+  });
+  const env = { REPO: "o/r", CONTROL_ISSUE: "2", DOTS_LOGIN: "dots" };
+  const now = at(20);
+  const lists = () => urls.splice(0).filter((u) => /\/runs\?/.test(u));
+  assert.equal((await readFacts(env, "t", now, { report: { day: dayStart(now), tries: 0, ok: true } })).reported, true);
+  const known = lists();
+  assert.ok(!known.some((u) => u.includes("heartbeat")));
+  assert.ok(known.every((u) => Number(new URL(u).searchParams.get("per_page")) <= 10), known.join("\n"));
+  // 前の日の記録では「済み」にしない
+  assert.equal((await readFacts(env, "t", now, { report: { day: dayStart(now) - 86400000, tries: 0, ok: true } })).reported, false);
+  assert.equal(lists().filter((u) => u.includes("heartbeat")).length, 2);
+});
